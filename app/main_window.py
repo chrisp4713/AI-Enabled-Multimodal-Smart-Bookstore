@@ -77,8 +77,7 @@ SCREENS = {
         Screen("browse", "Browse & Search", "app.browse_view", "BrowseView", "UC-04, UC-05"),
         Screen("book", "Book", "app.book_view", "BookView", "UC-07, UC-08"),  # opened from Home/Browse
         Screen("account", "My Account", "app.account_view", "AccountView", "UC-06"),
-        Screen("login", "Log in", "app.login_view", "LoginView", "UC-02"),
-        Screen("register", "Register", "app.login_view", "RegisterView", "UC-01"),
+        Screen("login", "Log in / Register", "app.login_view", "AuthView", "UC-01, UC-02"),  # one screen, two tabs
         Screen("store_chat", "Store Chat", "app.chat_view", "StoreChatView", "UC-09"),
         Screen("ask_book", "Ask the Book", "app.chat_view", "AskBookView", "UC-14"),
         Screen("suspended", "Suspended Accounts", "app.admin_views", "SuspendedView", "UC-12"),
@@ -90,7 +89,7 @@ SCREENS = {
 
 # What each role sees in the sidebar, in order. "logout" is an action, not a screen.
 NAV_BY_ROLE = {
-    VS: ["home", "browse", "login", "register", "store_chat"],
+    VS: ["home", "browse", "login", "store_chat"],
     RC: ["home", "browse", "account", "store_chat", "ask_book", "logout"],
     VC: ["home", "browse", "account", "store_chat", "ask_book", "logout"],
     SU: ["home", "browse", "suspended", "add_book", "taboo", "order_lists", "store_chat", "logout"],
@@ -143,6 +142,7 @@ class MainWindow(QMainWindow):
         row.setSpacing(0)
 
         sidebar = QWidget()
+        sidebar.setObjectName("sidebar")  # styled by QWidget#sidebar in app/style.qss
         sidebar.setFixedWidth(220)
         side_layout = QVBoxLayout(sidebar)
 
@@ -182,7 +182,11 @@ class MainWindow(QMainWindow):
             self.stack.removeWidget(w)
             w.deleteLater()
 
-        self.user_label.setText(f"{self.user.username}\n{ROLE_NAMES[self.user.role]}")
+        # Visitors have no real username, so show one line instead of "visitor / Visitor".
+        if self.user.role == VS:
+            self.user_label.setText("Visitor (not logged in)")
+        else:
+            self.user_label.setText(f"{self.user.username}\n{ROLE_NAMES[self.user.role]}")
         self._build_nav()
         self.show_screen("home")
 
