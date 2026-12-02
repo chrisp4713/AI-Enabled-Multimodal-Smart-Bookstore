@@ -1,0 +1,174 @@
+/*
+ * Smart Bookstore stylesheet (QSS = Qt Style Sheets, very close to CSS).
+ * Loaded once in main.py, so it styles every screen.
+ *
+ * Selectors you can use:
+ *   QPushButton                 every button            (like a CSS element selector)
+ *   QPushButton#primary         buttons with setObjectName("primary")   (like #id in CSS)
+ *   QPushButton:hover           mouse over it           (also :pressed, :disabled, :focus)
+ *
+ * QSS has no variables, so the colors are listed here. To change one,
+ * use Find & Replace (Cmd+Shift+H) on its hex code.
+ *   #1f4e79  navy     (main color: sidebar, primary buttons)
+ *   #2a6aa5  blue     (hover)
+ *   #f5f7fa  off-white (page background)
+ *   #e3e8ef  light gray (borders)
+ *   #6b7280  gray     (muted text)
+ *   #b3261e  red      (danger)
+ */
+
+/* ---------- whole app ---------- */
+QMainWindow, QWidget {
+    background: #f5f7fa;
+    color: #1f2933;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+}
+
+/* ---------- sidebar (main_window.py) ---------- */
+QWidget#sidebar {
+    background: #1f4e79;
+}
+QWidget#sidebar QLabel {
+    background: transparent;
+    color: white;
+}
+QWidget#sidebar QListWidget {
+    background: transparent;
+    color: #dbe7f3;
+    border: none;
+    outline: none;           /* hides the dotted focus box around the selected item */
+    font-size: 15px;
+}
+QWidget#sidebar QListWidget::item {
+    padding: 10px 8px;
+    border-radius: 6px;
+}
+QWidget#sidebar QListWidget::item:hover {
+    background: #2a6aa5;
+}
+QWidget#sidebar QListWidget::item:selected {
+    background: white;
+    color: #1f4e79;
+}
+
+/* ---------- text ---------- */
+QLabel#title {               /* page headings: title_label() in common.py */
+    font-size: 24px;
+    font-weight: 700;
+    color: #1f4e79;
+    margin-bottom: 6px;
+}
+QLabel#muted {               /* helper text: muted_label() in common.py */
+    color: #6b7280;
+}
+QLabel#price, QLabel#balance {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+/* ---------- buttons ---------- */
+QPushButton {                /* normal buttons */
+    background: white;
+    border: 1px solid #c9d2de;
+    border-radius: 6px;
+    padding: 7px 14px;
+}
+QPushButton:hover {
+    border-color: #2a6aa5;
+}
+QPushButton:disabled {
+    color: #a0a7b1;
+    background: #eef1f5;
+}
+QPushButton#primary {        /* main action: Buy, Log in, Send, ... */
+    background: #1f4e79;
+    color: white;
+    border: none;
+    font-weight: 600;
+}
+QPushButton#primary:hover {
+    background: #2a6aa5;
+}
+QPushButton#primary:disabled {
+    background: #9fb4c9;
+}
+QPushButton#danger {         /* destructive actions: Remove */
+    background: white;
+    color: #b3261e;
+    border: 1px solid #b3261e;
+}
+QPushButton#link {           /* looks like a text link: "← Back", "Register" */
+    background: transparent;
+    border: none;
+    color: #1f4e79;
+    text-decoration: underline;
+    padding: 4px 0;
+}
+
+/* ---------- inputs ---------- */
+QLineEdit, QTextEdit, QComboBox, QDoubleSpinBox {
+    background: white;
+    border: 1px solid #c9d2de;
+    border-radius: 6px;
+    padding: 6px;
+}
+QLineEdit:focus, QTextEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
+    border: 2px solid #2a6aa5;
+}
+
+/* ---------- lists, tables, chat ---------- */
+QListWidget, QTableWidget, QTextBrowser {
+    background: white;
+    border: 1px solid #e3e8ef;
+    border-radius: 6px;
+}
+QListWidget::item {
+    padding: 8px;
+}
+QListWidget::item:selected, QTableWidget::item:selected {
+    background: #dbe7f3;
+    color: #1f2933;
+}
+QHeaderView::section {       /* table column headings */
+    background: #eef2f7;
+    border: none;
+    padding: 6px;
+    font-weight: 600;
+}
+
+/* ---------- home page book cards (home_view.py) ---------- */
+QFrame#bookCard {
+    background: white;
+    border: 1px solid #e3e8ef;
+    border-radius: 10px;
+}
+QFrame#bookCard QLabel {
+    background: transparent;
+}
+QLabel#cover {
+    background: #eef2f7;
+    border-radius: 6px;
+    font-size: 48px;
+}
+QLabel#cardTitle {
+    font-weight: 700;
+    font-size: 15px;
+}
+
+/* ---------- tabs (Log in / Register) ---------- */
+QTabWidget::pane {
+    border: none;
+}
+QTabBar::tab {
+    background: transparent;
+    padding: 8px 18px;
+    font-size: 15px;
+    color: #6b7280;
+    border-bottom: 2px solid transparent;
+}
+QTabBar::tab:selected {
+    color: #1f4e79;
+    font-weight: 600;
+    border-bottom: 2px solid #1f4e79;
+}
