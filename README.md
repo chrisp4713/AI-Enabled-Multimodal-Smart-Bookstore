@@ -30,6 +30,45 @@ An AI-enabled, multimodal bookstore application built for our Software Engineeri
 
 * **Python 3.10+**
 * **Ollama** installed locally ([ollama.com](https://ollama.com))
-* The `gemma2:2b` model pulled locally:
+- The `gemma2:2b` model pulled locally:
   ```bash
   ollama pull gemma2:2b
+  ```
+
+---
+
+## Setup
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/chrisp4713/AI-Enabled-Multimodal-Smart-Bookstore.git
+   cd AI-Enabled-Multimodal-Smart-Bookstore
+   ```
+
+2. **Create and activate a virtual environment:**
+   ```bash
+   python -m venv venv
+   # macOS / Linux
+   source venv/bin/activate
+   # Windows
+   venv\Scripts\activate
+   ```
+
+3. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+---
+
+## Running the App
+
+1. **Start the local Ollama service** (if it is not already running in the background):
+   ```bash
+   ollama serve
+   ```
+
+2. **Launch the application:**
+   ```bash
+   python app/main.py
+   ```
