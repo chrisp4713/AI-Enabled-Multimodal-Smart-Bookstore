@@ -116,3 +116,19 @@ def append_csv(name: str, row: dict, fieldnames: list[str]) -> None:
         rows = read_csv(name)
         rows.append(row)
         write_csv(name, rows, fieldnames)
+# --------------------------------------------------------------------------
+# Plain text
+# --------------------------------------------------------------------------
+def load_text(name: str, default: str = "") -> str:
+    """Read data/<name> as UTF-8 text, returning default if it is missing."""
+    path = data_path(name)
+    with _LOCK:
+        if not path.exists():
+            return default
+        return path.read_text(encoding="utf-8")
+
+
+def save_text(name: str, text: str) -> None:
+    """Atomically replace data/<name> with UTF-8 text."""
+    with _LOCK:
+        _atomic_write_text(data_path(name), str(text))
