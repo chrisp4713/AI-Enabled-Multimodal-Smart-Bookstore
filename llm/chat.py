@@ -1,4 +1,5 @@
 # UC-09, UC-14
+from pathlib import Path
 import re
 import requests
 
@@ -9,6 +10,7 @@ OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL = "gemma2:2b"
 TIMEOUT_SECONDS = 15
 RAG_THRESHOLD = 0.25
+BOOKS_DIR = Path(__file__).resolve().parent.parent / "data" / "books"
 
 # Finance/revenue/sales/profit/income questions are SU-only
 FINANCE_PATTERN = re.compile(r"\b(finance|financial|revenue|sales|profit|income)\b", re.IGNORECASE)
@@ -22,7 +24,7 @@ ROLE_STYLE = {
 }
 
 
-class OllamaError(Exception): # Carries a user-friendly message so errors are shown without a [RAG]/[LLM] label
+class OllamaError(Exception):  # Carries a user-friendly message so errors are shown without a [RAG]/[LLM] label
     pass
 
 
@@ -60,7 +62,7 @@ def answer(question: str, role: str) -> str:
 
 
 # UC-09
-def finance_answer(role: str) -> str: # SU gets the finance report; everyone else is denied
+def finance_answer(role: str) -> str:  # SU gets the finance report; everyone else is denied
     if role != "SU":
         return "Sorry, finance reports are only available to SU users."
 
@@ -69,7 +71,7 @@ def finance_answer(role: str) -> str: # SU gets the finance report; everyone els
 
 
 # UC-09, UC-14
-def ask_ollama(prompt: str, num_predict: int = 250) -> str: # Send the prompt to local Ollama
+def ask_ollama(prompt: str, num_predict: int = 250) -> str:  # Send the prompt to local Ollama
     try:
         resp = requests.post(
             OLLAMA_URL,
@@ -93,8 +95,21 @@ def ask_ollama(prompt: str, num_predict: int = 250) -> str: # Send the prompt to
 
 
 # UC-14
-def user_owns_book(username: str, book_id: str) -> bool: # Check if the user owns this book.
-    return True
+def user_owns_book(username: str, book_id: str) -> bool:  # Check if the user owns this book
+    from core.accounts import purchase_history
+    return any(str(row["book_id"]) == str(book_id) for row in purchase_history(username))
+
+
+# UC-14
+def resolve_book_path(book_id: str, book_path: str | None = None) -> Path | None:
+    """Return a valid Path to the book's .txt file, or None if not found."""
+    if book_path:
+        p = Path(book_path)
+        if p.is_file():
+            return p
+
+    candidate = BOOKS_DIR / f"{book_id}.txt"
+    return candidate if candidate.is_file() else None
 
 
 # UC-14
@@ -102,25 +117,29 @@ def ask_book(
     username: str,
     role: str,
     book_id: str,
-    book_path: str,
+    book_path: str | None,
     question: str,
     allow_spoilers: bool = False,
-) -> str: # Answer a grounded question about an owned book with chapter citations
-  
+) -> str:  # Answer a grounded question about an owned book with chapter citations
     role = role.upper() if role else "VS"
 
     # 1) Owned books only
     if not user_owns_book(username, book_id):
         return "Sorry, you can only ask questions about books you own."
 
-    # 2) Retrieve relevant passages from the book
-    matches = search_book(book_id, book_path, question, model)
+    # 2) Resolve the real book text file
+    resolved_path = resolve_book_path(book_id, book_path)
+    if not resolved_path:
+        return "Sorry, the text for this book isn't available yet."
+
+    # 3) Retrieve relevant passages from the book
+    matches = search_book(str(book_id), str(resolved_path), question, model)
     if not matches:
         return "I couldn't find any relevant passages in this book."
 
     context = "\n\n".join(f"[{m['chapter']}]\n{m['text']}" for m in matches)
 
-    # 3) Spoiler rule
+    # 4) Spoiler rule
     if allow_spoilers:
         spoiler_rule = "Spoilers are allowed. You may discuss full plot details from the excerpts."
     else:
@@ -129,7 +148,7 @@ def ask_book(
             "If answering requires a spoiler, warn the user and ask if they want spoilers enabled."
         )
 
-    # 4) Longer, deeper answers for VC; concise answers for everyone else
+    # 5) Longer, deeper answers for VC; concise answers for everyone else
     if role == "VC":
         length_rule = "Give a thorough, detailed answer (2-3 paragraphs)."
         max_tokens = 450
