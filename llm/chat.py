@@ -8,7 +8,7 @@ from llm.rag import search_rag, search_book, model
 # ---- Settings ----
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL = "gemma2:2b"
-TIMEOUT_SECONDS = 15
+TIMEOUT_SECONDS = 60
 RAG_THRESHOLD = 0.25
 BOOKS_DIR = Path(__file__).resolve().parent.parent / "data" / "books"
 
