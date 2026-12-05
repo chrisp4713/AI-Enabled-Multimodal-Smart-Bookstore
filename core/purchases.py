@@ -30,11 +30,12 @@ from datetime import datetime
 
 from core import store
 from core.accounts import (RC, SU, VC, AccountError, User, _money, _save_user,
-                           get_user)
+                           fmt_money, get_user)
 
 PURCHASES_FILE = "purchases.csv"
 PURCHASE_FIELDS = ["user", "book_id", "price_paid", "discount", "fine", "date"]
-BOOKS_FILE = "books.json"
+CATALOG_FILES = ("book.json", "books.json")   # Jin's file first
+VIEW_HISTORY_FILE = "view_history.json"        # written by catalog.log_view
 ORDER_LISTS_FILE = "order_lists.json"
 
 VC_DISCOUNT = 0.10          # BR-05
@@ -44,24 +45,76 @@ VIP_MIN_SPENT = 200.00      # BR-04: ... or more than $200 in total
 
 
 # --------------------------------------------------------------------------
-# Catalog access. Uses Jin's catalog.get_book / list_books once they exist,
-# and reads data/books.json directly until then.
+# Catalog access (book adapter).
+#
+# The catalog file is data/book.json (Jin's format: "id", "Title", "Author",
+# "Category", "Pub_year", "Description", "Cover_img", and "Price" once added).
+# data/books.json in the lowercase format is also accepted. Every book is
+# converted to one shape, and books are always looked up by id, never title:
+#
+#     {"id": "1342", "title", "author", "category", "categories": [...],
+#      "date", "price": float | None, "description", "cover_path", "text_path"}
+#
+# "category" is the first category listed; "categories" holds all of them.
+# A book whose price is missing gets price None and cannot be bought yet.
 # --------------------------------------------------------------------------
-def get_book(book_id) -> dict | None:
+def _pick(raw: dict, *keys, default=None):
+    """First key of `keys` that is present and not empty in `raw`."""
+    for key in keys:
+        value = raw.get(key)
+        if value not in (None, ""):
+            return value
+    return default
+
+
+def _price(value) -> float | None:
     try:
-        from catalog.catalog import get_book as catalog_get_book
-        return catalog_get_book(book_id)
-    except ImportError:
-        return next((b for b in list_books() if str(b.get("id")) == str(book_id)), None)
+        price = round(float(str(value).replace("$", "").strip()), 2)
+    except (TypeError, ValueError):
+        return None
+    return price if price > 0 else None
+
+
+def normalize_book(raw: dict) -> dict | None:
+    """Convert one catalog entry to the shape above; None for blank entries."""
+    book_id = str(_pick(raw, "id", "book_id", default="")).strip()
+    title = str(_pick(raw, "title", "Title", default="")).strip()
+    if not book_id or not title:
+        return None
+    categories = [c.strip() for c in str(_pick(raw, "category", "Category", default="")).split(",")
+                  if c.strip()]
+    return {
+        "id": book_id,
+        "title": title,
+        "author": str(_pick(raw, "author", "Author", default="")).strip(),
+        "category": categories[0] if categories else "",
+        "categories": categories,
+        "date": str(_pick(raw, "date", "Pub_year", default=""))[:10],
+        "price": _price(_pick(raw, "price", "Price")),
+        "description": str(_pick(raw, "description", "Description", default="")).strip(),
+        "cover_path": str(_pick(raw, "cover_path", "Cover_img", default="")).strip(),
+        "text_path": str(_pick(raw, "text_path", default=f"data/books/{book_id}.txt")),
+    }
+
+
+def _raw_books() -> list[dict]:
+    for name in CATALOG_FILES:
+        books = store.load_json(name, default=None)
+        if books:
+            return list(books.values()) if isinstance(books, dict) else list(books)
+    return []
 
 
 def list_books() -> list[dict]:
-    try:
-        from catalog.catalog import list_books as catalog_list_books
-        return list(catalog_list_books())
-    except ImportError:
-        books = store.load_json(BOOKS_FILE, default=[])
-        return list(books.values()) if isinstance(books, dict) else list(books)
+    """Every sellable catalog entry, normalized, sorted by title."""
+    books = [b for b in (normalize_book(r) for r in _raw_books()) if b is not None]
+    return sorted(books, key=lambda b: b["title"].lower())
+
+
+def get_book(book_id) -> dict | None:
+    """One book by id (string or number), normalized; None if not found."""
+    key = str(book_id).strip()
+    return next((b for b in list_books() if b["id"] == key), None)
 
 
 def is_on_no_order_list(book_id) -> bool:
@@ -101,7 +154,7 @@ def quote(username: str | None, book_id) -> Quote:
     book = get_book(book_id)
     if book is None:
         return Quote(str(book_id), 0.0, 0.0, 0.0, False, False, "Book not found.")
-    price = _money(book.get("price", 0))
+    price = book["price"] or 0.0
     user = get_user(username) if username else None
 
     def blocked(msg):
@@ -115,12 +168,14 @@ def quote(username: str | None, book_id) -> Quote:
         return blocked("The store manager account cannot buy books.")
     if is_on_no_order_list(book_id):
         return blocked("This book is no longer available for purchase.")
+    if book["price"] is None:
+        return blocked("This book isn't for sale yet (no price set).")
 
     discount = _money(price * VC_DISCOUNT) if user.role == VC else 0.0
     final = _money(price - discount)
     over = final > user.balance
     if over:
-        msg = (f"This costs ${final:.2f} but your balance is ${user.balance:.2f}. "
+        msg = (f"This costs ${final:.2f} but your balance is {fmt_money(user.balance)}. "
                f"If you continue, a ${OVERDRAFT_FINE:.2f} fine is added, your "
                f"account will be suspended and you will be logged out.")
     else:
@@ -161,7 +216,7 @@ def buy_book(username: str, book_id, confirm_overdraft: bool = False) -> Purchas
     parts = [f"Purchased for ${q.final_price:.2f}."]
     if fine:
         parts.append(f"A ${fine:.2f} fine was added. Your balance is "
-                     f"${user.balance:.2f} and your account is suspended.")
+                     f"{fmt_money(user.balance)} and your account is suspended.")
     if promoted:
         parts.append("Congratulations, you are now a VIP customer (10% off future books)!")
     return PurchaseResult(True, " ".join(parts), q.final_price, fine, user.balance,
@@ -193,7 +248,7 @@ def finance_report(actor_role: str) -> dict:
     for r in rows:
         sales[r["book_id"]] = sales.get(r["book_id"], 0) + 1
     top = sorted(sales.items(), key=lambda kv: kv[1], reverse=True)[:5]
-    titles = {str(b.get("id")): b.get("title", "") for b in list_books()}
+    titles = {b["id"]: b["title"] for b in list_books()}
     return {
         "purchases": len(rows),
         "revenue": _money(revenue),

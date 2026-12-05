@@ -117,6 +117,11 @@ def _money(x: float) -> float:
     return round(float(x), 2)
 
 
+def fmt_money(x: float) -> str:
+    """-3.97 -> '-$3.97' (for messages and screens)."""
+    return f"-${abs(x):.2f}" if x < 0 else f"${x:.2f}"
+
+
 # --------------------------------------------------------------------------
 # Accounts (UC-01 creation, UC-06 deposits)
 # --------------------------------------------------------------------------
@@ -230,7 +235,7 @@ def reactivate(actor: Session, username: str, deposit_amount: float = 0.0) -> Us
         user = deposit(username, deposit_amount)
     if user.balance <= 0:
         raise AccountError(
-            f"Balance is ${user.balance:.2f}. It must be above $0.00 to reactivate.")
+            f"Balance is {fmt_money(user.balance)}. It must be above $0.00 to reactivate.")
     user.status = ACTIVE
     user.suspension_reason = ""
     _save_user(user)

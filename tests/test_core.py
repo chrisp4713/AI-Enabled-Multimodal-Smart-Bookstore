@@ -1,7 +1,8 @@
 """Tests for core/ (accounts, purchases, recommendations). Run: pytest tests/
 
 Covers test scenarios 3 (deposit and buy), 4 (overdraft), 5 (reopen),
-6 (VIP), the BR-09 part of 7, and the no-order block from 8.
+6 (VIP), the BR-09 part of 7, and the no-order block from 8. The test
+catalog uses the same format as data/book.json (Jin's catalog file).
 """
 import pytest
 
@@ -10,22 +11,32 @@ from core import accounts as acc
 from core import purchases as pur
 from core.recommendations import recommend, top_books
 
+def jin_book(book_id, title, author, category, price):
+    """One entry in data/book.json's format."""
+    return {"id": book_id, "Title": title, "Author": author, "Category": category,
+            "Pub_year": "1998-06-01T04:00:00Z", "Description": f"About {title}.",
+            "Cover_img": "", "Price": price}
+
+
 BOOKS = [
-    {"id": "b1", "title": "Moby Dick", "author": "Melville", "category": "literature", "price": 20.0},
-    {"id": "b2", "title": "Origin of Species", "author": "Darwin", "category": "science", "price": 30.0},
-    {"id": "b3", "title": "Billy Budd", "author": "Melville", "category": "literature", "price": 10.0},
-    {"id": "b4", "title": "Relativity", "author": "Einstein", "category": "science", "price": 60.0},
-    {"id": "b5", "title": "Emma", "author": "Austen", "category": "literature", "price": 15.0},
+    jin_book("b1", "Moby Dick", "Melville", "Literature, Sea Stories", 20.0),
+    jin_book("b2", "Origin of Species", "Darwin", "Science", 30.0),
+    jin_book("b3", "Billy Budd", "Melville", "Literature", 10.0),
+    jin_book("b4", "Relativity", "Einstein", "Science, Physics", 60.0),
+    jin_book("b5", "Emma", "Austen", "Literature, Romance", 15.0),
+    {"id": "", "Title": "", "Author": "", "Category": "", "Pub_year": "", "Description": ""},
 ]
 
 
 @pytest.fixture(autouse=True)
 def tmp_store(tmp_path):
+    real_dir = store.DATA_DIR
     store.set_data_dir(tmp_path)
-    store.save_json("books.json", BOOKS)
+    store.save_json("book.json", BOOKS)
     store.save_json("order_lists.json", {"to_order": [], "no_order": []})
     acc.seed_demo_users(overwrite=True)
     yield
+    store.set_data_dir(real_dir)
 
 
 # --- store ---------------------------------------------------------------
@@ -97,8 +108,7 @@ def test_fourth_purchase_promotes_and_next_gets_discount():
 
 
 def test_spending_over_200_promotes():
-    store.save_json("books.json", BOOKS + [{"id": "big", "title": "Atlas", "author": "X",
-                                            "category": "science", "price": 205.0}])
+    store.save_json("book.json", BOOKS + [jin_book("big", "Atlas", "X", "Science", 205.0)])
     acc.create_account("sam")
     acc.deposit("sam", 300)
     assert pur.buy_book("sam", "big").promoted_to_vip
@@ -148,8 +158,8 @@ def test_finance_report_su_only():
 # --- recommendations (UC-03) ------------------------------------------------
 def test_visitor_gets_store_top_three():
     pur.buy_book("reader_ray", "b4", confirm_overdraft=True)
-    store.append_csv("browsing.csv", {"user": "x", "book_id": "b2", "timestamp": "t"},
-                     ["user", "book_id", "timestamp"])
+    store.save_json("view_history.json", [{"user_id": "x", "book_id": "b2", "Title": "Origin of Species",
+                                           "Viewed_at": "2026-12-01T10:00:00+00:00"}])
     top = [b["id"] for b in recommend(acc.VISITOR)]
     assert top[:2] == ["b4", "b2"] and len(top) == 3
 
@@ -166,3 +176,49 @@ def test_customer_gets_personalized_books():
 def test_new_customer_falls_back_to_top():
     acc.create_account("fresh")
     assert recommend(acc.Session("fresh", acc.RC)) == top_books(3)
+
+
+# --- catalog format (data/book.json) ----------------------------------------
+def test_reads_jins_catalog_and_skips_blank_entry():
+    books = pur.list_books()
+    assert len(books) == 5                                       # blank entry skipped
+    b = pur.get_book("b4")
+    assert (b["title"], b["author"], b["category"], b["price"]) == ("Relativity", "Einstein",
+                                                                    "Science", 60.0)
+    assert b["categories"] == ["Science", "Physics"]
+
+
+def test_numeric_ids_match_as_strings():
+    store.save_json("book.json", [jin_book(1342, "Pride and Prejudice", "Austen", "Fiction", 12.99)])
+    assert pur.get_book(1342)["id"] == "1342"
+    assert pur.get_book("1342")["title"] == "Pride and Prejudice"
+
+
+def test_lowercase_books_json_still_works():
+    store.data_path("book.json").unlink()
+    store.save_json("books.json", [{"id": "z1", "title": "Walden", "author": "Thoreau",
+                                    "category": "Essays", "price": 9.5}])
+    assert pur.get_book("z1")["price"] == 9.5
+
+
+def test_book_without_price_cannot_be_bought():
+    store.save_json("book.json", BOOKS + [jin_book("free", "No Price Yet", "X", "Science", None)])
+    q = pur.quote("reader_ray", "free")
+    assert not q.can_buy and "no price" in q.message
+    assert not pur.buy_book("reader_ray", "free").ok
+    assert acc.get_user("reader_ray").balance == 50.0
+
+
+def test_views_from_view_history_shape_recommendations():
+    acc.create_account("fresh")
+    store.save_json("view_history.json", [{"user_id": "fresh", "book_id": "b4", "Title": "Relativity",
+                                           "Viewed_at": "2026-12-01T10:00:00+00:00"}])
+    picks = [b["id"] for b in recommend(acc.Session("fresh", acc.RC))]
+    assert picks[:2] == ["b4", "b2"]          # viewed book first, then b2 (shares "Science")
+
+
+def test_negative_balance_message_format():
+    assert acc.fmt_money(-3.97) == "-$3.97" and acc.fmt_money(5) == "$5.00"
+    acc.create_account("sam")
+    r = pur.buy_book("sam", "b5", confirm_overdraft=True)        # $0 - 15 - 1
+    assert "-$16.00" in r.message
