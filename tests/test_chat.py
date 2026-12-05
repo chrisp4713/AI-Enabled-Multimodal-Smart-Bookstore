@@ -28,11 +28,16 @@ BOOKS = [
 
 
 @pytest.fixture(autouse=True)
-def tmp_store(tmp_path):
+def tmp_store(tmp_path, monkeypatch):
     store.set_data_dir(tmp_path)
     store.save_json("books.json", BOOKS)
     store.save_json("order_lists.json", {"to_order": [], "no_order": []})
     acc.seed_demo_users(overwrite=True)
+    monkeypatch.setattr(
+        pur,
+        "get_book",
+        lambda bid: next((b for b in BOOKS if str(b["id"]) == str(bid)), None),
+    )
     yield
 
 
