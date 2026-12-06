@@ -1,15 +1,9 @@
 """Book detail: info, buy, rate and comment.                       UC-07, UC-08
 
 Backend used
-    core.purchases.quote / buy_book                       (Sahadat)  UC-07, BR-01/02/04/05
-    catalog.catalog.log_view                              (Jin)      records browsing for UC-03
-    catalog.community.rate_book / get_ratings / average_rating   (Jin, NOT WRITTEN YET)
-
-TODO with Jin: the community function names below are guesses. Change them here
-once catalog/community.py exists:
-    rate_book(username, book_id, stars, comment) -> object with .message (and .ok)
-    get_ratings(book_id) -> [{"user", "stars", "comment"}, ...]
-    average_rating(book_id) -> float | None
+    core.purchases.quote / buy_book
+    catalog.catalog.log_view
+    catalog.community.submit_review / get_reviews / rating_summary
 """
 from __future__ import annotations
 
@@ -29,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from app.common import book, muted_label, optional, show_error, show_info, title_label
 
-COMMUNITY = "catalog.community"  # Jin's ratings module (file must be renamed from comunity.py)
+COMMUNITY = "catalog.community"
 
 
 class BookView(QWidget):
@@ -181,46 +175,63 @@ class BookView(QWidget):
 
     def _load_ratings(self):
         self.comments.clear()
-        average = optional(COMMUNITY, "average_rating")  # None until Jin writes it
-        get_ratings = optional(COMMUNITY, "get_ratings")
-        if average is None or get_ratings is None:
+        get_summary = optional(COMMUNITY, "rating_summary")
+        get_reviews = optional(COMMUNITY, "get_reviews")
+        if get_summary is None or get_reviews is None:
             self.rating.setText("Ratings: not available yet")
             return
 
-        avg = average(self.book["id"])  # weighted: purchasers count double (BR-10)
-        self.rating.setText(f"Rating: {avg:.1f} / 5" if avg else "No ratings yet")
-        for r in get_ratings(self.book["id"]):
-            text = f"{'★' * int(r.get('stars', 0))}  {r.get('user', '')}"  # e.g. "★★★★  reader_ray"
-            if r.get("comment"):
-                text += f"\n    {r['comment']}"  # taboo words already masked by Jin's code
+        summary = get_summary(self.book["id"])
+        average = summary["average"]
+        if summary["review_count"]:
+            self.rating.setText(f"Rating: {average:.1f} / 5")
+        else:
+            self.rating.setText("No ratings yet")
+
+        for review in get_reviews(self.book["id"]):
+            text = f"{'★' * int(review.get('rating', 0))}  {review.get('username', '')}"
+            if review.get("comment"):
+                text += f"\n    {review['comment']}"
             self.comments.addItem(text)
 
     def submit_rating(self):
-        rate_book = optional(COMMUNITY, "rate_book")
-        if rate_book is None:
+        submit_review = optional(COMMUNITY, "submit_review")
+        if submit_review is None:
             show_error(self, "Ratings are not connected yet (catalog/community.py).")
             return
 
-        stars = int(self.stars.currentText()[0])  # "4 ★★★★" -> 4
-        result = rate_book(self.user.username, self.book["id"], stars, self.comment.toPlainText().strip())
-        self.rate_note.setText(getattr(result, "message", "Thanks for your rating!"))
-        self.comment.clear()
+        stars = int(self.stars.currentText()[0])
+        try:
+            result = submit_review(
+                self.user.username,
+                self.book["id"],
+                stars,
+                self.comment.toPlainText().strip(),
+            )
+        except Exception as exc:
+            show_error(self, str(exc))
+            return
 
-        # BR-08/BR-09: a blocked comment gives a warning, which can suspend the account.
+        self.rate_note.setText(result.message)
+        if result.ok:
+            self.comment.clear()
+
+        # A blocked comment may trigger suspension or VIP demotion.
         from core.accounts import get_user
 
-        account = get_user(self.user.username)  # re-read: the warning may have changed it
+        account = get_user(self.user.username)
         if account and not account.is_active:
             show_info(self, "Your account has been suspended after too many warnings.")
-            self.window.set_user(None)  # log out
+            self.window.set_user(None)
             return
-        if account and account.role != self.user.role:  # VC demoted to RC
+        if account and account.role != self.user.role:
             from app.main_window import CurrentUser
 
             show_info(self, "You lost VIP status after too many warnings.")
             self.window.set_user(CurrentUser(account.username, account.role))
             return
-        self._load_ratings()  # show the new rating in the list
+
+        self._load_ratings()
 
     # ---------- browsing history (feeds UC-03 recommendations) ----------
 
