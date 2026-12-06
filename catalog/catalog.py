@@ -15,8 +15,18 @@ def load_books():
         return json.load(file)
 
 
+# Search for a book by id
+def get_book(book_id):
+    books = load_books()
+
+    for book in books:
+        if str(book["id"]) == str(book_id):
+            return book
+
+    return None
+
 # Search for a book by title
-def get_book(title):
+def get_book_by_title(title):
     books = load_books()
 
     for book in books:
@@ -27,10 +37,9 @@ def get_book(title):
 
 
 # Return all books sorted by ID
-def get_list():
+def list_books():
     books = load_books()
-
-    return sorted(books, key=lambda book: book["id"])
+    return sorted(books, key=lambda book: int(book["id"]))
 
 
 # Browse books by category, author, or publication date
