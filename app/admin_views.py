@@ -9,9 +9,6 @@ Backend used
     core.accounts: list_suspended, reactivate, Session          (Sahadat, ready)
     core.store: load_json("order_lists.json")                    (agreed format: {"to_order": [...], "no_order": [...]})
     catalog.community: add_book, list_taboo_words, add_taboo_word, remove_taboo_word
-                                                                 (Jin, NOT WRITTEN YET)
-
-TODO with Jin: the community function names are guesses. Change them here once they exist.
 """
 from __future__ import annotations
 
@@ -35,7 +32,7 @@ from PySide6.QtWidgets import (
 
 from app.common import book, muted_label, optional, show_error, show_info, title_label
 
-COMMUNITY = "catalog.community"  # Jin's module (file must be renamed from comunity.py)
+COMMUNITY = "catalog.community"
 
 
 def _not_ready(name: str) -> str:
@@ -116,6 +113,7 @@ class AddBookView(QWidget):
     def __init__(self, window):
         super().__init__()
         self.window = window
+        self.user = None
 
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignTop)
@@ -147,6 +145,9 @@ class AddBookView(QWidget):
         save.clicked.connect(self.save)
         layout.addWidget(save, alignment=Qt.AlignLeft)
 
+    def on_show(self, user):
+        self.user = user
+
     def _file_picker(self, form, label, file_filter) -> QLineEdit:
         """A text box + "Choose…" button that opens a file dialog and fills in the path."""
         row = QHBoxLayout()
@@ -173,7 +174,7 @@ class AddBookView(QWidget):
         data["text_path"] = self.text_path.text().strip()
 
         try:
-            result = add_book(data)  # validation and indexing happen in Jin's code
+            result = add_book(self.user, data)
         except Exception as exc:  # Jin's validation errors should have readable messages
             show_error(self, str(exc))
             return
@@ -218,6 +219,7 @@ class TabooWordsView(QWidget):
         layout.addLayout(row)
 
     def on_show(self, user):
+        self.user = user
         self.refresh()
 
     def refresh(self):
@@ -226,7 +228,10 @@ class TabooWordsView(QWidget):
         if list_words is None:
             self.words.addItem(_not_ready("list_taboo_words"))
             return
-        self.words.addItems(sorted(list_words()))  # A-Z
+        try:
+            self.words.addItems(sorted(list_words(self.user)))  # A-Z
+        except Exception as exc:
+            show_error(self, str(exc))
 
     def add(self):
         word = self.new_word.text().strip()
@@ -236,7 +241,11 @@ class TabooWordsView(QWidget):
         if add_word is None:
             show_error(self, _not_ready("add_taboo_word"))
             return
-        add_word(word)
+        try:
+            add_word(self.user, word)
+        except Exception as exc:
+            show_error(self, str(exc))
+            return
         self.new_word.clear()
         self.refresh()
 
@@ -248,7 +257,11 @@ class TabooWordsView(QWidget):
         if remove_word is None:
             show_error(self, _not_ready("remove_taboo_word"))
             return
-        remove_word(item.text())
+        try:
+            remove_word(self.user, item.text())
+        except Exception as exc:
+            show_error(self, str(exc))
+            return
         self.refresh()
 
 
