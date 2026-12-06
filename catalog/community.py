@@ -14,6 +14,9 @@ Taboo words are stored one per line in data/taboo_words.txt.
 from __future__ import annotations
 
 import re
+import math
+import shutil
+from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -25,6 +28,7 @@ from core.accounts import (
 RATINGS_FILE = "ratings.csv"
 RATING_FIELDS = ["username", "book_id", "rating", "comment", "date"]
 TABOO_FILE = "taboo_words.txt"
+ORDER_LISTS_FILE = "order_lists.json"
 
 
 class CommunityError(Exception):
@@ -49,7 +53,7 @@ def _actor_role(actor) -> str:
 
 def _require_su(actor) -> None:
     if _actor_role(actor) != SU:
-        raise CommunityError("Only the store manager can manage taboo words.")
+        raise CommunityError("Only the store manager (SU) can perform this operation.")
 
 
 def _normalise_word(word: str) -> str:
@@ -131,6 +135,125 @@ def _book_exists(book_id) -> bool:
     return any(str(book.get("id")) == wanted for book in books)
 
 
+def _update_order_lists(book_id) -> None:
+    """Update the order-list membership using the book's weighted average."""
+    lists = store.load_json(ORDER_LISTS_FILE, default={}) or {}
+    to_order = [str(item) for item in lists.get("to_order", [])]
+    no_order = [str(item) for item in lists.get("no_order", [])]
+    book_key = str(book_id)
+
+    # Remove the book from both lists first so it can move between them.
+    to_order = [item for item in to_order if item != book_key]
+    no_order = [item for item in no_order if item != book_key]
+
+    summary = rating_summary(book_id)
+    if summary["review_count"] > 0:
+        if summary["average"] >= 4.0:
+            to_order.append(book_key)
+        elif summary["average"] <= 2.0:
+            no_order.append(book_key)
+
+    # Preserve the order of other books and avoid duplicate IDs.
+    lists["to_order"] = list(dict.fromkeys(to_order))
+    lists["no_order"] = list(dict.fromkeys(no_order))
+    store.save_json(ORDER_LISTS_FILE, lists)
+
+
+def add_book(actor, data: dict) -> dict:
+    """Add a book to data/book.json after SU authorization and validation."""
+    _require_su(actor)
+    if not isinstance(data, dict):
+        raise CommunityError("Invalid book information.")
+
+    title = str(data.get("Title", "")).strip()
+    author = str(data.get("Author", "")).strip()
+    category = str(data.get("Category", "")).strip()
+    year = str(data.get("Pub_year", "")).strip()
+    description = str(data.get("Description", "")).strip()
+
+    if not title or not author or not category or not description:
+        raise CommunityError("Title, author, category and description are required.")
+    if not re.fullmatch(r"\d{4}", year):
+        raise CommunityError("Publication year must contain four digits.")
+    if int(year) < 1000 or int(year) > datetime.now().year:
+        raise CommunityError("Publication year is outside the valid range.")
+
+    try:
+        price = float(data.get("price", ""))
+    except (TypeError, ValueError):
+        raise CommunityError("Price must be a valid number.") from None
+    if not math.isfinite(price) or price <= 0:
+        raise CommunityError("Price must be greater than zero.")
+
+    books = store.load_json("book.json", default=[])
+    if not isinstance(books, list):
+        raise CommunityError("The book catalog has an invalid format.")
+
+    for existing in books:
+        if str(existing.get("Title", "")).strip().casefold() == title.casefold():
+            raise CommunityError("A book with this title already exists.")
+
+    numeric_ids = []
+    for existing in books:
+        try:
+            numeric_ids.append(int(existing.get("id")))
+        except (TypeError, ValueError):
+            continue
+    new_id = max(numeric_ids, default=0) + 1
+
+    # Validate optional files before copying either one.
+    cover_source = None
+    cover_path = str(data.get("cover_path", "")).strip()
+    if cover_path:
+        cover_source = Path(cover_path).expanduser()
+        if not cover_source.is_file():
+            raise CommunityError("Cover image file does not exist.")
+        if cover_source.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+            raise CommunityError("Cover image must be JPG, JPEG or PNG.")
+
+    text_source = None
+    text_path = str(data.get("text_path", "")).strip()
+    if text_path:
+        text_source = Path(text_path).expanduser()
+        if not text_source.is_file():
+            raise CommunityError("Full-text file does not exist.")
+        if text_source.suffix.lower() != ".txt":
+            raise CommunityError("Full-text file must be a .txt file.")
+
+    cover_img = ""
+    if cover_source:
+        cover_dir = store.data_path("covers")
+        cover_dir.mkdir(parents=True, exist_ok=True)
+        destination = cover_dir / f"{new_id}{cover_source.suffix.lower()}"
+        try:
+            shutil.copy2(cover_source, destination)
+        except OSError as exc:
+            raise CommunityError(f"Could not save cover image: {exc}") from None
+        cover_img = f"covers/{destination.name}"
+
+    if text_source:
+        text_dir = store.data_path("books")
+        text_dir.mkdir(parents=True, exist_ok=True)
+        destination = text_dir / f"{new_id}.txt"
+        try:
+            shutil.copy2(text_source, destination)
+        except OSError as exc:
+            raise CommunityError(f"Could not save full-text file: {exc}") from None
+
+    new_book = {
+        "Title": title,
+        "id": new_id,
+        "Author": author,
+        "Category": category,
+        "Pub_year": year,
+        "Cover_img": cover_img,
+        "Description": description,
+        "price": round(price, 2),
+    }
+    books.append(new_book)
+    store.save_json("book.json", books)
+    return new_book
+
 def submit_review(username: str, book_id, rating: int, comment: str = "") -> ReviewResult:
     """
     Submit or update one customer's review for a book.
@@ -186,6 +309,7 @@ def submit_review(username: str, book_id, rating: int, comment: str = "") -> Rev
     ]
     rows.append(review)
     store.write_csv(RATINGS_FILE, rows, RATING_FIELDS)
+    _update_order_lists(book_id)
 
     return ReviewResult(True, "Your review was submitted.", review=review)
 
