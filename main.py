@@ -4,6 +4,7 @@ Starts the Smart Bookstore app.
 Run from the project root with: python main.py
 """
 import sys
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher
@@ -19,9 +20,20 @@ def load_style(qt_app: QApplication) -> None:
     if STYLE_FILE.exists():
         qt_app.setStyleSheet(STYLE_FILE.read_text(encoding="utf-8"))
 
+def warm_up_models() -> None:
+    """Load the face and picture-search models in the background (NFR-01, UC-05)."""
+    try:
+        from ai.biometrics import warm_up as warm_up_faces
+        from ai.vision import warm_up as warm_up_pictures
+        warm_up_faces()
+        warm_up_pictures()
+    except Exception as exc:  # never stop the app from starting
+        print("model warm-up skipped:", exc)
+
 
 def main() -> int:
     qt_app = QApplication(sys.argv)
+    threading.Thread(target=warm_up_models, daemon=True).start()
     qt_app.setStyle("Fusion")  # same look on Mac and Windows, and it follows the stylesheet closely
     load_style(qt_app)
 
