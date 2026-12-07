@@ -70,5 +70,5 @@ An AI-enabled, multimodal bookstore application built for our Software Engineeri
 
 2. **Launch the application:**
    ```bash
-   python app/main.py
+   python main.py
    ```
