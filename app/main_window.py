@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 # Set to False before the final demo to hide the role switcher.
-DEV_MODE = True
+DEV_MODE = False
 
 VS, RC, VC, SU = "VS", "RC", "VC", "SU"
 ROLE_NAMES = {
