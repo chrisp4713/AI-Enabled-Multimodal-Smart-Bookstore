@@ -29,6 +29,9 @@ RATINGS_FILE = "ratings.csv"
 RATING_FIELDS = ["username", "book_id", "rating", "comment", "date"]
 TABOO_FILE = "taboo_words.txt"
 ORDER_LISTS_FILE = "order_lists.json"
+MIN_RATINGS_FOR_LISTS = 3    # BR-06/BR-07: more than 3 ratings
+TO_ORDER_ABOVE = 4.0         # BR-06: weighted average above 4.0
+NO_ORDER_BELOW = 2.0         # BR-07: weighted average below 2.0
 
 
 class CommunityError(Exception):
@@ -146,11 +149,12 @@ def _update_order_lists(book_id) -> None:
     to_order = [item for item in to_order if item != book_key]
     no_order = [item for item in no_order if item != book_key]
 
+    # BR-06 / BR-07: only books with more than 3 ratings qualify.
     summary = rating_summary(book_id)
-    if summary["review_count"] > 0:
-        if summary["average"] >= 4.0:
+    if summary["review_count"] > MIN_RATINGS_FOR_LISTS:
+        if summary["average"] > TO_ORDER_ABOVE:
             to_order.append(book_key)
-        elif summary["average"] <= 2.0:
+        elif summary["average"] < NO_ORDER_BELOW:
             no_order.append(book_key)
 
     # Preserve the order of other books and avoid duplicate IDs.
