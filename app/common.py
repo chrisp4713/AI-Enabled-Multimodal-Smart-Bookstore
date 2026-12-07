@@ -14,7 +14,8 @@ from __future__ import annotations
 import traceback
 from importlib import import_module  # lets us import a module by its name as a string
 
-from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtCore import QObject, QRectF, Qt, QThread, Signal, Slot
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QLabel, QMessageBox
 
 
@@ -42,6 +43,29 @@ class _Worker(QObject):
             self.failed.emit(exc)
 
 
+class _Relay(QObject):
+    """Lives on the GUI thread and calls the screen's callbacks there.
+
+    Signals from the worker are queued to this object, so on_done / on_error
+    always run on the GUI thread, even when they are plain functions or lambdas
+    (Qt only does that automatically for methods of QObjects).
+    """
+
+    def __init__(self, on_done, on_error, cleanup):
+        super().__init__()
+        self.on_done, self.on_error, self.cleanup = on_done, on_error, cleanup
+
+    @Slot(object)
+    def deliver(self, result):
+        self.cleanup()
+        self.on_done(result)
+
+    @Slot(object)
+    def fail(self, exc):
+        self.cleanup()
+        self.on_error(exc)
+
+
 def run_in_background(owner, fn, on_done, on_error=None, *args, **kwargs):
     """Call fn(*args, **kwargs) on a worker thread.
 
@@ -58,32 +82,44 @@ def run_in_background(owner, fn, on_done, on_error=None, *args, **kwargs):
     # Python would delete thread/worker as soon as this function returns, so we
     # store them on the widget until the job finishes.
     jobs = owner.__dict__.setdefault("_bg_jobs", set())
-    jobs.add((thread, worker))
 
-    def finish():
+    def finish():  # runs on the GUI thread (called by the relay)
         thread.quit()   # stop the thread's event loop
         thread.wait()   # wait until it has really stopped
-        jobs.discard((thread, worker))  # now it's safe to let Python delete them
+        jobs.discard(job)  # now it's safe to let Python delete them
 
-    worker.done.connect(on_done)  # .connect(x) = "when this signal fires, call x"
-    worker.failed.connect(on_error or (lambda exc: show_error(owner, friendly_error(exc))))
-    worker.done.connect(finish)
-    worker.failed.connect(finish)
-    thread.started.connect(worker.run)  # start working as soon as the thread starts
+    relay = _Relay(on_done, on_error or (lambda exc: show_error(owner, friendly_error(exc))), finish)
+    job = (thread, worker, relay)
+    jobs.add(job)
+
+    worker.done.connect(relay.deliver)   # queued: worker thread -> GUI thread
+    worker.failed.connect(relay.fail)
+    thread.started.connect(worker.run)   # start working as soon as the thread starts
     thread.start()
 
 
 def friendly_error(exc: Exception) -> str:
-    """Turn common failures into messages a user understands (NFR-10)."""
+    """Turn common failures into messages a user understands (NFR-10).
+
+    The full technical error is always printed in the terminal (see _Worker.run),
+    so the screen only needs a short, plain explanation.
+    """
     name = type(exc).__name__  # e.g. "CameraError"
     text = str(exc)
     if name == "CameraError":  # Christopher's error when the webcam can't be opened
         return f"Camera unavailable: {text}\nCheck that a webcam is connected and not used by another app."
+    if name in ("VisionError", "AccountError", "CommunityError", "OllamaError"):
+        return text  # teammates' errors are already written for users
     if name in ("ModuleNotFoundError", "ImportError"):  # e.g. torch or cv2 not installed
-        return f"A required package is not installed: {text}"
-    if "ollama" in text.lower():
+        missing = getattr(exc, "name", None) or text
+        return (f"This feature needs a package that isn't installed ({missing}). "
+                "Install everything with:  pip install -r requirements.txt")
+    if "ollama" in text.lower() or name in ("ConnectionError", "ConnectTimeout"):
         return "The chat assistant (Ollama) is not running. Start it with `ollama serve` and try again."
-    return f"{name}: {text}" if text else name
+    if "cv2" in text or "CascadeClassifier" in text:
+        return ("Face login isn't set up correctly on this computer (OpenCV problem). "
+                "Run:  pip install \"opencv-python<5\"")
+    return "Something went wrong. Please try again. (Details are in the terminal.)"
 
 
 # ---------------------------------------------------------------------------
@@ -126,29 +162,39 @@ def normalize_book(raw: dict) -> dict:
 
 
 def all_books() -> list[dict]:
-    """Every book in the catalog, normalized, skipping blank entries.
+    """Every book in the catalog, normalized, A-Z by title.
 
-    Reads Jin's raw book list (load_books) rather than get_list(), because
-    get_list() currently crashes on a blank book with id "" in book.json.
+    Reads Jin's raw list (catalog.load_books) and skips blank entries itself,
+    because catalog.list_books() crashes on the blank book (id "") in book.json.
     """
     loader = optional("catalog.catalog", "load_books")
     if loader is None:  # Jin's file missing: use Sahadat's fallback reader
         from core.purchases import list_books as loader
     books = [normalize_book(b) for b in loader()]
     books = [b for b in books if b["id"] and b["title"] != "Untitled"]  # drop the blank book
-    return sorted(books, key=lambda b: b["title"].lower())  # A-Z by title
+    return sorted(books, key=lambda b: b["title"].lower())
+
+
+def categories() -> list[str]:
+    """Every category used in the catalog, A-Z (book.json uses "A, B, C")."""
+    found = set()
+    for b in all_books():
+        found.update(c.strip() for c in b["category"].split(",") if c.strip())
+    return sorted(found)
 
 
 def search_books(keyword: str = "", category: str = "", author: str = "", year: str = "") -> list[dict]:
     """Keyword search + browse filters.  UC-04, UC-05
 
-    Uses Jin's keyword_search / browse_book when they work; falls back to a simple
-    local filter if they crash (e.g. on the blank book), so the screen still works.
+    Uses Jin's keyword_search / browse_book; falls back to a simple local
+    filter if they ever fail, so the screen still works.
     """
     try:
         if keyword:
             from catalog.catalog import keyword_search
             found = keyword_search(keyword)
+            if category or author or year:  # keyword + filters together
+                found = [r for r in found if r in browse_book_safe(category, author, year)]
         else:
             from catalog.catalog import browse_book
             found = browse_book(category=category or None, author=author or None, date=year or None)
@@ -164,6 +210,11 @@ def search_books(keyword: str = "", category: str = "", author: str = "", year: 
                 and (not year or b["year"].startswith(year)))
 
     return [b for b in all_books() if matches(b)]
+
+
+def browse_book_safe(category, author, year) -> list[dict]:
+    from catalog.catalog import browse_book
+    return browse_book(category=category or None, author=author or None, date=year or None)
 
 
 def book(book_id) -> dict | None:
@@ -190,6 +241,104 @@ def muted_label(text: str = "") -> QLabel:
     label.setWordWrap(True)
     label.setObjectName("muted")
     return label
+
+
+def stars_text(average: float) -> str:
+    """4.3 -> "★★★★☆" (rounded to the nearest whole star)."""
+    full = max(0, min(5, round(average)))
+    return "★" * full + "☆" * (5 - full)
+
+
+def section_label(text: str) -> QLabel:
+    """Small bold heading inside a page. Styled by QLabel#section."""
+    label = QLabel(text)
+    label.setObjectName("section")
+    return label
+
+
+# ---------------------------------------------------------------------------
+# Book covers
+# ---------------------------------------------------------------------------
+# If the data has a cover image (data/covers/<id>.jpg, or the path add_book saves),
+# it is shown. Otherwise we draw a simple colored cover with the title on it,
+# so every book still looks like a book. Nothing is downloaded or saved.
+
+_COVER_COLORS = ["#1f4e79", "#7a3e48", "#2f6b4f", "#5b4a8b", "#8a5a1f", "#2d5f73", "#6b3a2a", "#3d4f7a"]
+_cover_cache: dict = {}
+
+
+def cover_pixmap(b: dict, width: int, height: int) -> QPixmap:
+    """The book's cover scaled to fill width x height (cropped, rounded corners)."""
+    from app.assets import cover_file
+
+    path = cover_file(b)
+    key = (b["id"], width, height, str(path))
+    if key in _cover_cache:
+        return _cover_cache[key]
+
+    source = QPixmap(str(path)) if path else QPixmap()
+    canvas = QPixmap(width, height)
+    canvas.fill(Qt.transparent)
+    p = QPainter(canvas)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    clip = QPainterPath()
+    clip.addRoundedRect(QRectF(0, 0, width, height), 8, 8)
+    p.setClipPath(clip)
+
+    if not source.isNull():
+        scaled = source.scaled(width, height, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        p.drawPixmap((width - scaled.width()) // 2, (height - scaled.height()) // 2, scaled)
+    else:
+        try:
+            color = QColor(_COVER_COLORS[int(b["id"]) % len(_COVER_COLORS)])
+        except ValueError:
+            color = QColor(_COVER_COLORS[0])
+        grad = QLinearGradient(0, 0, width, height)
+        grad.setColorAt(0, color.lighter(125))
+        grad.setColorAt(1, color.darker(130))
+        p.fillRect(0, 0, width, height, grad)
+        p.fillRect(int(width * 0.08), 0, 3, height, QColor(255, 255, 255, 60))  # spine line
+        p.setPen(QColor("white"))
+        title_font = QFont()
+        title_font.setBold(True)
+        title_font.setPointSizeF(max(7.0, width / 13))
+        p.setFont(title_font)
+        margin = int(width * 0.14)
+        p.drawText(QRectF(margin, height * 0.12, width - margin * 1.6, height * 0.6),
+                   Qt.AlignLeft | Qt.TextWordWrap, b["title"])
+        author_font = QFont()
+        author_font.setPointSizeF(max(6.0, width / 19))
+        p.setFont(author_font)
+        p.setPen(QColor(255, 255, 255, 200))
+        p.drawText(QRectF(margin, height * 0.74, width - margin * 1.6, height * 0.22),
+                   Qt.AlignLeft | Qt.AlignBottom | Qt.TextWordWrap, b["author"])
+    p.end()
+    _cover_cache[key] = canvas
+    return canvas
+
+
+def cover_label(b: dict, width: int, height: int) -> QLabel:
+    label = QLabel()
+    label.setFixedSize(width, height)
+    label.setPixmap(cover_pixmap(b, width, height))
+    label.setObjectName("cover")
+    return label
+
+
+def clear_layout(layout) -> None:
+    """Remove and delete every widget in a layout, right away.
+
+    deleteLater() alone leaves the old widget visible (floating over the page)
+    until Qt gets around to deleting it, so hide and detach it first.
+    """
+    while layout.count():
+        item = layout.takeAt(0)
+        w = item.widget()
+        if w is not None:
+            w.hide()
+            w.setParent(None)
+            w.deleteLater()
 
 
 def show_error(parent, message: str):
