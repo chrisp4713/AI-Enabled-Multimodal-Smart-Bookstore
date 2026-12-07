@@ -57,6 +57,7 @@ An AI-enabled, multimodal bookstore application built for our Software Engineeri
 3. **Install dependencies:**
    ```bash
    pip install -r requirements.txt
+   pip install facenet-pytorch --no-deps
    ```
 
 ---

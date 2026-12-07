@@ -1,1 +1,24 @@
+# --- GUI ---
 PySide6-Essentials
+
+# --- Face login and picture search (ai/) ---
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+numpy
+opencv-python<5
+pillow
+tqdm
+open_clip_torch
+ultralytics        # only used if models/yolov8n-face.pt exists, otherwise skipped
+
+# --- Chat assistant (llm/) ---
+requests
+sentence-transformers
+
+# --- Tests ---
+pytest
+
+# NOT in this file, install it separately after this one:
+#   pip install facenet-pytorch --no-deps
+# (its own version pins fight with the packages above)
