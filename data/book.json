@@ -2,6 +2,7 @@
     {
         "Title": "Pride and Prejudice",
         "id": 1342,
+        "price": 12.99,
         "Author": "Jane Austen",
         "Category": "Fiction, English Literature",
         "Pub_year": "1998-06-01T04:00:00.000Z",
@@ -11,6 +12,7 @@
     {
         "Title": "Frankenstein; or, The modern Prometheus",
         "id": 84,
+        "price": 10.99,
         "Author": "Mary Wollstonecraft Shelley",
         "Category": "English Literature, Science Fiction, Gothic Fiction, Fiction",
         "Pub_year": "1993-10-01T04:00:00.000Z",
@@ -20,6 +22,7 @@
     {
         "Title": "The Adventures of Sherlock Holmes ",
         "id": 1661,
+        "price": 9.99,
         "Author": "Arthur Conan Doyle",
         "Category": "Detective Fiction, Crime/Thrillers/Mystery, British Literature",
         "Pub_year": "1999-03-01T05:00:00.000Z",
@@ -29,6 +32,7 @@
     {
         "Title": "Dracula",
         "id": 345,
+        "price": 11.49,
         "Author": "Bram Stoker",
         "Category": "Horror, Gothic Fiction, Mystery Fiction, Science Fiction, Fantasy, Crime/Thrillers/Mystery, Classics of Literature",
         "Pub_year": "2025-09-24T04:00:00.000Z",
@@ -38,6 +42,7 @@
     {
         "Title": "A Tale of Two Cities",
         "id": 98,
+        "price": 8.99,
         "Author": "Charles Dickens",
         "Category": "Historical Fiction, Classics of Literature, British Literature",
         "Pub_year": "1994-01-01T05:00:00.000Z",
@@ -47,6 +52,7 @@
     {
         "Title": "The Complete Works of William Shakespeare",
         "id": 100,
+        "price": 24.99,
         "Author": "William Shakespeare",
         "Category": "Plays/Films/Dramas, Poetry, Classics of Literature, British Literature",
         "Pub_year": "1994-01-01T05:00:00.000Z",
@@ -56,6 +62,7 @@
     {
         "Title": "The Great Gatsby",
         "id": 64317,
+        "price": 13.49,
         "Author": "F. Scott Fitzgerald",
         "Category": "Novels, Classics of Literature, American Literature",
         "Pub_year": "2021-01-17T05:00:00.000Z",
@@ -65,6 +72,7 @@
     {
         "Title": "The Iliad",
         "id": 6130,
+        "price": 14.99,
         "Author": "Homer",
         "Category": "Poetry, Classics of Literature, \"Mythology, Legends & Folklore\",  Classical Antiquity",
         "Pub_year": "2004-07-01T04:00:00.000Z",
@@ -74,6 +82,7 @@
     {
         "Title": "The Green Mouse",
         "id": 10441,
+        "price": 6.99,
         "Author": "Robert W. Chambers",
         "Category": "Romance, Humour, Novels, American Literature",
         "Pub_year": "2003-12-01T05:00:00.000Z",
@@ -81,9 +90,10 @@
         "Description": "\"The Green Mouse\" by Robert W. Chambers is a novel written during the early 20th century. The story introduces a young man forced to confront his privileged yet idle life after facing financial ruin. He grapples with his lack of practical skills and contemplates a career as a magician, leveraging his unusual talents to entertain others. The narrative begins to develop his relationship with a young artist who shares a complex bond with him as they both navigate their personal struggles. At the start of the novel, readers meet a disheartened young man reeling from his family's financial collapse and his own failure to secure a stable future. Apathetic about work and life choices, he begins to consider using his talent for magic as a profession despite not being sure of its acceptance in society. This phase of his life is marked by a chance encounter with a spirited girl in Central Park, leading to a tense moment when she loses control of her horse. Their interaction ignites an immediate but complicated connection as they become intertwined in each other's lives. As the opening progresses, the groundwork is laid for both a comedic and romantic narrative, where themes of financial struggle, aspiration, and serendipity intertwine, setting the tone for their evolving relationship."
     },
     {
-        "Title": "",
-        "id": "",
-        "Author": "",
+        "Title": "The King in Yellow",
+        "id": 8492,
+        "price": 7.99,
+        "Author": "Robert W. Chambers",
         "Category": "Horror, Science Fiction, Fantasy, Crime/Thrillers/Mystery, American Literature",
         "Pub_year": "2005-07-01T04:00:00.000Z",
         "Cover_img": "https://web.archive.org/web/20260918013633/https://www.gutenberg.org/cache/epub/8492/pg8492-images.html",

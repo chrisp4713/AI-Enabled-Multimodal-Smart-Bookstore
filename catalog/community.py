@@ -123,8 +123,8 @@ def _book_exists(book_id) -> bool:
     """Check the project's actual book.json catalog, with books.json fallback."""
     wanted = str(book_id)
     try:
-        from catalog.catalog import get_list
-        if any(str(book.get("id")) == wanted for book in get_list()):
+        from catalog.catalog import get_book
+        if get_book(wanted) is not None:
             return True
     except (ImportError, FileNotFoundError, KeyError, TypeError, ValueError):
         pass

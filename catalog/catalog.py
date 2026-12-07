@@ -36,10 +36,16 @@ def get_book_by_title(title):
     return None
 
 
-# Return all books sorted by ID
+# Sort key for book ids: numbers in numeric order, then any other ids
+def _id_key(book):
+    book_id = str(book.get("id", "")).strip()
+    return (0, int(book_id), "") if book_id.isdigit() else (1, 0, book_id)
+
+
+# Return all books sorted by ID (entries with no id are skipped)
 def list_books():
-    books = load_books()
-    return sorted(books, key=lambda book: int(book["id"]))
+    books = [book for book in load_books() if str(book.get("id", "")).strip()]
+    return sorted(books, key=_id_key)
 
 
 # Browse books by category, author, or publication date
@@ -62,7 +68,7 @@ def browse_book(category=None, author=None, date=None):
         if match:
             results.append(book)
 
-    return sorted(results, key=lambda book: book["id"])
+    return sorted(results, key=_id_key)
 
 
 # Search keywords in book descriptions
@@ -74,7 +80,7 @@ def keyword_search(keyword):
         if keyword.lower() in book["Description"].lower():
             results.append(book)
 
-    return sorted(results, key=lambda book: book["id"])
+    return sorted(results, key=_id_key)
 
 
 # Record browsing history
