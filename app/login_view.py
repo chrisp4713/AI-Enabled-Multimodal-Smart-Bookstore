@@ -81,6 +81,7 @@ class LoginView(QWidget):
 
         # QVBoxLayout stacks widgets top to bottom (like a column).
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 18, 8, 8)
         layout.setAlignment(Qt.AlignTop)  # keep everything at the top instead of centered
         layout.addWidget(title_label("Log in"))
         layout.addWidget(muted_label("Look straight at the camera in good light, then press the button."))
@@ -91,6 +92,7 @@ class LoginView(QWidget):
         layout.addWidget(self.login_btn, alignment=Qt.AlignLeft)
 
         self.status = muted_label()  # shows "Look at the camera...", errors, etc.
+        self.status.setObjectName("statusText")
         layout.addWidget(self.status)
 
         # Developer shortcut: log in by typing a username (only while DEV_MODE is on).
@@ -125,6 +127,8 @@ class LoginView(QWidget):
     def login_finished(self, result):
         self.login_btn.setEnabled(True)
         self.status.setText(result.message)  # Christopher's messages are user-friendly
+        if getattr(result, "locked_out", False):  # 3 failed attempts (UC-02)
+            self.status.setText(result.message + "  The button will work again after the wait.")
         if result.ok:
             session = _session_for(result.username)
             if session is None:  # face enrolled, but the account was deleted from users.json
@@ -174,6 +178,7 @@ class RegisterView(QWidget):
         self.window = window
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 18, 8, 8)
         layout.setAlignment(Qt.AlignTop)
         layout.addWidget(title_label("Create an account"))
         layout.addWidget(muted_label(
@@ -234,6 +239,7 @@ class AuthView(QWidget):
     def __init__(self, window):
         super().__init__()
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(36, 24, 36, 24)
 
         self.tabs = QTabWidget()  # clickable tabs along the top; one page each
         self.register_panel = RegisterView(window)
