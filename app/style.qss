@@ -1,37 +1,63 @@
 /*
  * Smart Bookstore stylesheet (QSS = Qt Style Sheets, very close to CSS).
- * Loaded once in main.py, so it styles every screen.
+ * Loaded once in main.py, so it styles every screen. In DEV_MODE it reloads
+ * every time you save this file.
  *
- * Selectors you can use:
+ * Selectors:
  *   QPushButton                 every button            (like a CSS element selector)
  *   QPushButton#primary         buttons with setObjectName("primary")   (like #id in CSS)
  *   QPushButton:hover           mouse over it           (also :pressed, :disabled, :focus)
  *
- * QSS has no variables, so the colors are listed here. To change one,
- * use Find & Replace (Cmd+Shift+H) on its hex code.
- *   #1f4e79  navy     (main color: sidebar, primary buttons)
- *   #2a6aa5  blue     (hover)
- *   #f5f7fa  off-white (page background)
+ * Colors (QSS has no variables; use Find & Replace on the hex code):
+ *   #17375e  deep navy  (sidebar)
+ *   #1f4e79  navy       (primary buttons, headings)
+ *   #2a6aa5  blue       (hover, focus)
+ *   #d99a00  gold       (stars)
+ *   #f5f7fa  off-white  (page background)
  *   #e3e8ef  light gray (borders)
- *   #6b7280  gray     (muted text)
- *   #b3261e  red      (danger)
+ *   #6b7280  gray       (muted text)
+ *   #b3261e  red        (danger)
  */
 
 /* ---------- whole app ---------- */
 QMainWindow, QWidget {
     background: #f5f7fa;
     color: #1f2933;
-    font-family: "Helvetica Neue", Arial, sans-serif;
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     font-size: 14px;
+}
+QScrollArea { border: none; }
+QToolTip {
+    background: #1f2933;
+    color: white;
+    border: none;
+    padding: 6px 8px;
 }
 
 /* ---------- sidebar (main_window.py) ---------- */
 QWidget#sidebar {
-    background: #1f4e79;
+    background: #17375e;
 }
 QWidget#sidebar QLabel {
     background: transparent;
+    color: #dbe7f3;
+}
+QLabel#brand {
+    font-size: 18px;
+    font-weight: 700;
     color: white;
+    padding-left: 4px;
+}
+QLabel#userCard {
+    background: #1f4e79;
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: white;
+    font-size: 14px;
+}
+QLabel#sideStatus {
+    color: #a9c3dc;
+    font-size: 12px;
 }
 QWidget#sidebar QListWidget {
     background: transparent;
@@ -41,41 +67,90 @@ QWidget#sidebar QListWidget {
     font-size: 15px;
 }
 QWidget#sidebar QListWidget::item {
-    padding: 10px 8px;
-    border-radius: 6px;
+    padding: 10px 10px;
+    border-radius: 8px;
+    margin: 1px 0;
 }
 QWidget#sidebar QListWidget::item:hover {
-    background: #2a6aa5;
+    background: #234f7d;
 }
 QWidget#sidebar QListWidget::item:selected {
     background: white;
-    color: #1f4e79;
+    color: #17375e;
+    font-weight: 600;
+}
+QWidget#sidebar QComboBox {
+    background: #1f4e79;
+    color: white;
+    border: 1px solid #2a6aa5;
 }
 
 /* ---------- text ---------- */
 QLabel#title {               /* page headings: title_label() in common.py */
-    font-size: 24px;
+    font-size: 26px;
     font-weight: 700;
-    color: #1f4e79;
-    margin-bottom: 6px;
+    color: #17375e;
+    margin-bottom: 2px;
+}
+QLabel#section {             /* headings inside a page: section_label() */
+    font-size: 16px;
+    font-weight: 700;
+    color: #17375e;
+    margin-top: 4px;
 }
 QLabel#muted {               /* helper text: muted_label() in common.py */
     color: #6b7280;
 }
-QLabel#price, QLabel#balance {
-    font-size: 18px;
+QLabel#body {
+    font-size: 15px;
+    line-height: 150%;
+    color: #374151;
+}
+QLabel#price {
+    font-size: 26px;
     font-weight: 700;
+    color: #17375e;
+}
+QLabel#wasPrice {
+    color: #2f6b4f;
+    font-weight: 600;
+    padding-left: 8px;
+}
+QLabel#ratingLine {
+    font-size: 14px;
+    color: #374151;
+    padding: 4px 0;
+}
+QLabel#chip {                /* category tag on the book page */
+    background: #e6eef7;
+    color: #1f4e79;
+    border-radius: 10px;
+    padding: 3px 10px;
+    font-size: 12px;
+}
+QLabel#badge {               /* "Purchased" on a review */
+    background: #e3f1e9;
+    color: #2f6b4f;
+    border-radius: 8px;
+    padding: 1px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QLabel#statusText {
+    color: #1f4e79;
+    font-weight: 600;
 }
 
 /* ---------- buttons ---------- */
 QPushButton {                /* normal buttons */
     background: white;
     border: 1px solid #c9d2de;
-    border-radius: 6px;
-    padding: 7px 14px;
+    border-radius: 8px;
+    padding: 8px 16px;
 }
 QPushButton:hover {
     border-color: #2a6aa5;
+    color: #1f4e79;
 }
 QPushButton:disabled {
     color: #a0a7b1;
@@ -98,30 +173,162 @@ QPushButton#danger {         /* destructive actions: Remove */
     color: #b3261e;
     border: 1px solid #b3261e;
 }
+QPushButton#danger:hover {
+    background: #fbeceb;
+}
 QPushButton#link {           /* looks like a text link: "← Back", "Register" */
     background: transparent;
     border: none;
     color: #1f4e79;
-    text-decoration: underline;
     padding: 4px 0;
+    font-weight: 600;
+}
+QPushButton#link:hover {
+    text-decoration: underline;
+}
+QPushButton#star {           /* the 5 rating stars on the book page */
+    background: transparent;
+    border: none;
+    color: #d99a00;
+    font-size: 26px;
+    padding: 0 2px;
+}
+QPushButton#star:disabled {
+    color: #d5d9e0;
+}
+QPushButton#chipButton {     /* example questions in Store Chat */
+    background: #e6eef7;
+    color: #1f4e79;
+    border: none;
+    border-radius: 14px;
+    padding: 6px 14px;
+    font-size: 13px;
+}
+QPushButton#chipButton:hover {
+    background: #d4e3f2;
+}
+
+/* ---------- home banner ---------- */
+QFrame#banner {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #1f4e79, stop:1 #2d6a9f);
+    border-radius: 16px;
+}
+QFrame#banner QLabel { background: transparent; }
+QLabel#bannerTitle {
+    color: white;
+    font-size: 28px;
+    font-weight: 700;
+}
+QLabel#bannerText {
+    color: #dbe7f3;
+    font-size: 15px;
+}
+QPushButton#bannerButton {
+    background: white;
+    color: #1f4e79;
+    border: none;
+    font-weight: 700;
+}
+QPushButton#bannerButton:hover { background: #e6eef7; }
+QPushButton#bannerGhost {
+    background: transparent;
+    color: white;
+    border: 1px solid #a9c3dc;
+}
+QPushButton#bannerGhost:hover { background: #2a6aa5; color: white; }
+
+/* ---------- cards and panels ---------- */
+QFrame#bookCard {
+    background: white;
+    border: 1px solid #e3e8ef;
+    border-radius: 14px;
+}
+QFrame#bookCard:hover {
+    border: 1px solid #2a6aa5;
+}
+QFrame#bookCard QLabel, QFrame#panel QLabel, QFrame#reviewCard QLabel,
+QFrame#statCard QLabel, QFrame#inputBar QLabel {
+    background: transparent;
+}
+QLabel#cardTitle {
+    font-weight: 700;
+    font-size: 15px;
+}
+QLabel#cardPrice {
+    font-weight: 700;
+    color: #17375e;
+    font-size: 15px;
+}
+QFrame#panel, QFrame#reviewCard, QFrame#statCard {
+    background: white;
+    border: 1px solid #e3e8ef;
+    border-radius: 12px;
+}
+QLabel#statCaption {
+    color: #6b7280;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+QLabel#statValue {
+    font-size: 24px;
+    font-weight: 700;
+    color: #17375e;
+}
+QLabel#statValue[negative="true"] {
+    color: #b3261e;
+}
+QLabel#reviewStars {
+    color: #d99a00;
+    font-size: 15px;
+}
+QProgressBar {
+    background: #e3e8ef;
+    border: none;
+    border-radius: 4px;
+}
+QProgressBar::chunk {
+    background: #d99a00;
+    border-radius: 4px;
 }
 
 /* ---------- inputs ---------- */
 QLineEdit, QTextEdit, QComboBox, QDoubleSpinBox {
     background: white;
     border: 1px solid #c9d2de;
-    border-radius: 6px;
-    padding: 6px;
+    border-radius: 8px;
+    padding: 7px 9px;
+    selection-background-color: #2a6aa5;
 }
 QLineEdit:focus, QTextEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
-    border: 2px solid #2a6aa5;
+    border: 1px solid #2a6aa5;
+}
+QComboBox::drop-down { border: none; width: 24px; }
+QComboBox QAbstractItemView {
+    background: white;
+    border: 1px solid #c9d2de;
+    selection-background-color: #e6eef7;
+    selection-color: #1f2933;
+}
+QCheckBox { background: transparent; spacing: 8px; }
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1px solid #9aa5b1;
+    border-radius: 4px;
+    background: white;
+}
+QCheckBox::indicator:checked {
+    background: #1f4e79;
+    border-color: #1f4e79;
 }
 
-/* ---------- lists, tables, chat ---------- */
-QListWidget, QTableWidget, QTextBrowser {
+/* ---------- lists, tables ---------- */
+QListWidget, QTableWidget {
     background: white;
     border: 1px solid #e3e8ef;
-    border-radius: 6px;
+    border-radius: 12px;
+    alternate-background-color: #f8fafc;
 }
 QListWidget::item {
     padding: 8px;
@@ -130,31 +337,63 @@ QListWidget::item:selected, QTableWidget::item:selected {
     background: #dbe7f3;
     color: #1f2933;
 }
-QHeaderView::section {       /* table column headings */
-    background: #eef2f7;
+QListWidget#shelf {          /* Browse results: a shelf of covers */
+    background: transparent;
     border: none;
-    padding: 6px;
-    font-weight: 600;
 }
+QListWidget#shelf::item {
+    border-radius: 10px;
+    padding: 6px;
+    color: #1f2933;
+}
+QListWidget#shelf::item:hover {
+    background: white;
+}
+QListWidget#shelf::item:selected {
+    background: #e6eef7;
+}
+QTableWidget::item { padding: 6px; }
+QHeaderView::section {       /* table column headings */
+    background: #f1f4f8;
+    border: none;
+    padding: 8px 6px;
+    font-weight: 600;
+    color: #4b5563;
+}
+QTableCornerButton::section { background: #f1f4f8; border: none; }
 
-/* ---------- home page book cards (home_view.py) ---------- */
-QFrame#bookCard {
+/* ---------- chat ---------- */
+QTextBrowser#chatHistory {
     background: white;
     border: 1px solid #e3e8ef;
-    border-radius: 10px;
+    border-radius: 12px;
+    padding: 10px;
+    font-size: 14px;
 }
-QFrame#bookCard QLabel {
+QFrame#inputBar {
+    background: white;
+    border: 1px solid #c9d2de;
+    border-radius: 12px;
+}
+QLineEdit#chatInput {
+    border: none;
     background: transparent;
 }
-QLabel#cover {
-    background: #eef2f7;
-    border-radius: 6px;
-    font-size: 48px;
+
+/* ---------- scrollbars ---------- */
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 2px;
 }
-QLabel#cardTitle {
-    font-weight: 700;
-    font-size: 15px;
+QScrollBar::handle:vertical {
+    background: #c9d2de;
+    border-radius: 4px;
+    min-height: 30px;
 }
+QScrollBar::handle:vertical:hover { background: #9fb4c9; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
 
 /* ---------- tabs (Log in / Register) ---------- */
 QTabWidget::pane {
@@ -172,3 +411,6 @@ QTabBar::tab:selected {
     font-weight: 600;
     border-bottom: 2px solid #1f4e79;
 }
+
+/* ---------- pop-ups ---------- */
+QMessageBox QLabel { font-size: 14px; }

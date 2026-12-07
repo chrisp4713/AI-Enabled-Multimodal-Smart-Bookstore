@@ -30,7 +30,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.common import book, muted_label, optional, show_error, show_info, title_label
+from app.common import (book, friendly_error, muted_label, optional, run_in_background,
+                        section_label, show_error, show_info, title_label)
 
 COMMUNITY = "catalog.community"
 
@@ -49,6 +50,7 @@ class SuspendedView(QWidget):
         self.window = window
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(36, 30, 36, 24)
         layout.addWidget(title_label("Suspended Accounts"))
         layout.addWidget(muted_label("An account can be reopened only if its balance is above $0.00 (BR-03)."))
 
@@ -57,7 +59,12 @@ class SuspendedView(QWidget):
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)  # clicking selects the whole row
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)   # read-only
+        self.table.verticalHeader().setVisible(False)
+        self.table.setShowGrid(False)
+        self.table.setAlternatingRowColors(True)
         layout.addWidget(self.table, stretch=1)
+        self.empty = muted_label("No suspended accounts right now.")
+        layout.addWidget(self.empty)
 
         row = QHBoxLayout()
         self.amount = QDoubleSpinBox()
@@ -81,9 +88,11 @@ class SuspendedView(QWidget):
         from core.accounts import list_suspended
 
         users = list_suspended()
+        self.empty.setVisible(not users)
         self.table.setRowCount(len(users))
         for i, u in enumerate(users):  # one row per suspended account
-            for j, text in enumerate([u.username, f"${u.balance:.2f}", str(u.warnings), u.suspension_reason]):
+            for j, text in enumerate([u.username, f"${u.balance:.2f}", str(u.warnings),
+                                      u.suspension_reason or "—"]):
                 self.table.setItem(i, j, QTableWidgetItem(text))
         self.table.resizeColumnsToContents()
 
@@ -101,7 +110,7 @@ class SuspendedView(QWidget):
         except AccountError as exc:  # e.g. "Balance is $-3.00. It must be above $0.00..."
             show_error(self, str(exc))
             return
-        show_info(self, f"{username} is active again.")
+        show_info(self, f"{username} is active again and can log in.")
         self.amount.setValue(0)
         self.refresh()
 
@@ -116,10 +125,12 @@ class AddBookView(QWidget):
         self.user = None
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(36, 30, 36, 24)
         layout.setAlignment(Qt.AlignTop)
         layout.addWidget(title_label("Add Book"))
 
         form = QFormLayout()
+        form.setVerticalSpacing(10)
         # Keys match Jin's book.json field names, so the dict can be passed straight to add_book.
         self.fields = {
             "Title": QLineEdit(),
@@ -140,10 +151,11 @@ class AddBookView(QWidget):
         self.text_path = self._file_picker(form, "Full text (.txt)", "Text (*.txt)")
         layout.addLayout(form)
 
-        save = QPushButton("Add book")
-        save.setObjectName("primary")
-        save.clicked.connect(self.save)
-        layout.addWidget(save, alignment=Qt.AlignLeft)
+        self.save_btn = QPushButton("Add book")
+        self.save_btn.setObjectName("primary")
+        self.save_btn.clicked.connect(self.save)
+        layout.addWidget(self.save_btn, alignment=Qt.AlignLeft)
+        layout.addStretch()
 
     def on_show(self, user):
         self.user = user
@@ -173,14 +185,22 @@ class AddBookView(QWidget):
         data["cover_path"] = self.cover_path.text().strip()
         data["text_path"] = self.text_path.text().strip()
 
-        try:
-            result = add_book(self.user, data)
-        except Exception as exc:  # Jin's validation errors should have readable messages
-            show_error(self, str(exc))
-            return
-        show_info(self, getattr(result, "message", None) or f"Added “{data['Title']}”.")
-        # Empty the form for the next book.
-        for w in self.fields.values():
+        self.save_btn.setEnabled(False)
+        self.save_btn.setText("Adding…")
+        # Runs in the background so the window never freezes while Jin's add_book works.
+        run_in_background(self, add_book, self._saved, self._save_failed, self.user, data)
+
+    def _save_failed(self, exc):
+        self.save_btn.setEnabled(True)
+        self.save_btn.setText("Add book")
+        show_error(self, str(exc) if type(exc).__name__ == "CommunityError" else friendly_error(exc))
+
+    def _saved(self, result):
+        self.save_btn.setEnabled(True)
+        self.save_btn.setText("Add book")
+        title = result.get("Title") if isinstance(result, dict) else None
+        show_info(self, f"Added “{title or 'the book'}” to the catalog.")
+        for w in self.fields.values():  # empty the form for the next book
             w.clear()
         self.description.clear()
         self.cover_path.clear()
@@ -196,6 +216,7 @@ class TabooWordsView(QWidget):
         self.window = window
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(36, 30, 36, 24)
         layout.addWidget(title_label("Taboo Words"))
         layout.addWidget(muted_label(
             "Taboo words are masked in comments. A comment with more than 3 is blocked "
@@ -274,6 +295,7 @@ class OrderListsView(QWidget):
         self.window = window
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(36, 30, 36, 24)
         layout.addWidget(title_label("To-Order / No-Order"))
         layout.addWidget(muted_label(
             "These lists update automatically when customers rate books. "
@@ -310,5 +332,12 @@ class OrderListsView(QWidget):
                 widget.addItem("(empty)")
             for book_id in ids:
                 b = book(book_id)  # turn the id into a title for display
-                item = QListWidgetItem(f"{b['title']} — {b['author']}" if b else f"Book {book_id}")
-                widget.addItem(item)
+                text = f"{b['title']} — {b['author']}" if b else f"Book {book_id}"
+                summary = optional(COMMUNITY, "rating_summary")
+                if summary:
+                    try:
+                        s = summary(book_id)
+                        text += f"\n    {s['average']:.1f} ★ average from {s['review_count']} rating(s)"
+                    except Exception:
+                        pass
+                widget.addItem(QListWidgetItem(text))

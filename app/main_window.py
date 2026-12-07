@@ -87,6 +87,16 @@ SCREENS = {
     ]
 }
 
+# DEV role switcher: log in as the demo account for each role (core.accounts.seed_demo_users),
+# so My Account, buying and ratings work with a real stored account.
+DEV_ACCOUNTS = {RC: "reader_ray", VC: "vip_vera", SU: "manager"}
+
+# Icons shown in front of each sidebar item.
+NAV_ICONS = {
+    "home": "⌂", "browse": "⌕", "account": "◉", "login": "→", "store_chat": "✉", "ask_book": "?",
+    "suspended": "!", "add_book": "+", "taboo": "✕", "order_lists": "≡", "logout": "←",
+}
+
 # What each role sees in the sidebar, in order. "logout" is an action, not a screen.
 NAV_BY_ROLE = {
     VS: ["home", "browse", "login", "store_chat"],
@@ -143,20 +153,34 @@ class MainWindow(QMainWindow):
 
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")  # styled by QWidget#sidebar in app/style.qss
-        sidebar.setFixedWidth(220)
+        sidebar.setFixedWidth(240)
         side_layout = QVBoxLayout(sidebar)
 
+        side_layout.setContentsMargins(14, 22, 14, 16)
+        brand = QLabel("📚  Smart Bookstore")
+        brand.setObjectName("brand")
+        side_layout.addWidget(brand)
+        side_layout.addSpacing(14)
+
         self.user_label = QLabel()
+        self.user_label.setObjectName("userCard")
         self.user_label.setWordWrap(True)
-        self.user_label.setStyleSheet("font-weight: 600; padding: 6px;")
         side_layout.addWidget(self.user_label)
+        side_layout.addSpacing(10)
 
         self.nav = QListWidget()
         self.nav.setFrameShape(QListWidget.NoFrame)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.nav.currentItemChanged.connect(self._on_nav_changed)
         side_layout.addWidget(self.nav, stretch=1)
 
+        self.status_label = QLabel("Loading AI features…")
+        self.status_label.setObjectName("sideStatus")
+        self.status_label.setWordWrap(True)
+        side_layout.addWidget(self.status_label)
+
         if DEV_MODE:
+            side_layout.addSpacing(8)
             side_layout.addWidget(QLabel("DEV: switch role"))
             self.dev_roles = QComboBox()
             for role in (VS, RC, VC, SU):
@@ -170,6 +194,23 @@ class MainWindow(QMainWindow):
         row.addWidget(self.stack, stretch=1)
 
         self.set_user(VISITOR)
+        self._prepare_assets()
+
+    def _prepare_assets(self):
+        """Warm up teammates' AI models in the background (app/assets.py)."""
+        from app.assets import prepare
+        from app.common import run_in_background
+
+        def done(report):
+            print("Start-up:", *report, sep="\n  ")
+            self.status_label.setText("")
+            self.status_label.setToolTip("\n".join(report))
+
+        def failed(exc):
+            self.status_label.setText("")
+            print("Start-up preparation failed:", exc)
+
+        run_in_background(self, prepare, done, failed)
 
     # ---------- public API for the views ----------
 
@@ -184,9 +225,10 @@ class MainWindow(QMainWindow):
 
         # Visitors have no real username, so show one line instead of "visitor / Visitor".
         if self.user.role == VS:
-            self.user_label.setText("Visitor (not logged in)")
+            self.user_label.setText("<b>Visitor</b><br><span style='color:#a9c3dc'>Not logged in</span>")
         else:
-            self.user_label.setText(f"{self.user.username}\n{ROLE_NAMES[self.user.role]}")
+            self.user_label.setText(f"<b>{self.user.username}</b><br>"
+                                    f"<span style='color:#a9c3dc'>{ROLE_NAMES[self.user.role]}</span>")
         self._build_nav()
         self.show_screen("home")
 
@@ -223,7 +265,7 @@ class MainWindow(QMainWindow):
         self.nav.clear()
         for key in NAV_BY_ROLE[self.user.role]:
             label = LOGOUT_LABEL if key == "logout" else SCREENS[key].label
-            item = QListWidgetItem(label)
+            item = QListWidgetItem(f"{NAV_ICONS.get(key, '•')}   {label}")
             item.setData(Qt.UserRole, key)
             self.nav.addItem(item)
         self.nav.blockSignals(False)
@@ -258,4 +300,13 @@ class MainWindow(QMainWindow):
 
     def _on_dev_role_changed(self, _index):
         role = self.dev_roles.currentData()
-        self.set_user(CurrentUser(username=f"dev_{role.lower()}", role=role) if role != VS else VISITOR)
+        if role == VS:
+            self.set_user(VISITOR)
+            return
+        from core.accounts import get_user, seed_demo_users
+
+        seed_demo_users()  # creates the demo accounts only if users.json is empty
+        username = DEV_ACCOUNTS[role]
+        account = get_user(username)
+        # Use the account's real role (e.g. vip_vera may have been demoted by warnings).
+        self.set_user(CurrentUser(username=username, role=account.role if account else role))
