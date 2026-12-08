@@ -177,12 +177,11 @@ class BookView(QWidget):
         self._load_price()    # price + whether Buy is allowed
         self._load_ratings()  # average + reviews
 
-        customer = user.role in ("RC", "VC")  # only customers can rate (visitors & SU read)
+        # UC-08: everyone can rate and comment (VS, RC, VC, SU). Visitors post anonymously.
         for w in [self.rate_btn, self.comment, *self.star_buttons]:
-            w.setEnabled(customer)
-        if not customer:
-            self.rate_note.setText("Log in as a customer to rate and comment."
-                                   if user.role == "VS" else "The store manager can't review books.")
+            w.setEnabled(True)
+        if user.role == "VS":
+            self.rate_note.setText("You can rate as a visitor; log in to have your rating saved to your account.")
 
     # ---------- UC-07 buy ----------
 
@@ -282,7 +281,7 @@ class BookView(QWidget):
         head = QHBoxLayout()
         stars = QLabel(stars_text(int(review.get("rating", 0) or 0)))
         stars.setObjectName("reviewStars")
-        who = QLabel(f"<b>{review.get('username', '')}</b>")
+        who = QLabel(f"<b>{review.get('username') or 'Visitor'}</b>")
         head.addWidget(stars)
         head.addWidget(who)
         if purchased:  # purchasers' ratings count double (BR-10)
@@ -305,7 +304,8 @@ class BookView(QWidget):
             return
 
         try:
-            result = submit_review(self.user.username, self.book["id"], self.selected_stars,
+            username = None if self.user.role == "VS" else self.user.username  # visitors are anonymous
+            result = submit_review(username, self.book["id"], self.selected_stars,
                                    self.comment.toPlainText().strip())
         except Exception as exc:  # Jin's CommunityError messages are user-friendly
             show_error(self, str(exc))

@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 
 from core import store
 from core.accounts import (
-    RC, VC, SU, AccountError, Session, has_purchased, get_user, apply_warning
+    SU, has_purchased, get_user, apply_warning
 )
 
 RATINGS_FILE = "ratings.csv"
@@ -32,6 +32,8 @@ ORDER_LISTS_FILE = "order_lists.json"
 MIN_RATINGS_FOR_LISTS = 3    # BR-06/BR-07: more than 3 ratings
 TO_ORDER_ABOVE = 4.0         # BR-06: weighted average above 4.0
 NO_ORDER_BELOW = 2.0         # BR-07: weighted average below 2.0
+MAX_TABOO_WORDS = 3          # BR-08: more than 3 taboo words blocks the whole comment
+VISITOR_NAME = ""            # visitors' reviews are stored with no username
 
 
 class CommunityError(Exception):
@@ -110,6 +112,33 @@ def remove_taboo_word(actor, word: str) -> list[str]:
     words = [w for w in _read_taboo_words() if w.casefold() != key]
     _save_taboo_words(words)
     return words
+
+
+def _taboo_pattern():
+    """One regex matching any taboo word/phrase as a whole word, any case."""
+    words = sorted(_read_taboo_words(), key=len, reverse=True)  # longest first
+    if not words:
+        return None
+    return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(w) for w in words) + r")(?!\w)",
+                      re.IGNORECASE)
+
+
+def mask_taboo_words(comment: str) -> tuple[str, int]:
+    """BR-08: replace every taboo word with asterisks of the same length.
+
+    Returns (masked comment, number of taboo words found).
+    """
+    pattern = _taboo_pattern()
+    if pattern is None or not comment:
+        return comment, 0
+    found = 0
+
+    def stars(match):
+        nonlocal found
+        found += 1
+        return "*" * len(match.group(0))
+
+    return pattern.sub(stars, comment), found
 
 
 def _find_taboo_matches(comment: str) -> list[str]:
@@ -256,22 +285,44 @@ def add_book(actor, data: dict) -> dict:
     }
     books.append(new_book)
     store.save_json("book.json", books)
+    _index_cover(new_id, cover_img)
     return new_book
 
-def submit_review(username: str, book_id, rating: int, comment: str = "") -> ReviewResult:
-    """
-    Submit or update one customer's review for a book.
 
-    Any taboo-word match blocks the review. The rejected attempt adds one
-    warning, using the existing RC/VC warning and sanction policy.
+def _index_cover(book_id, cover_img: str) -> None:
+    """Add the new cover to the picture-search index (ai/vision.py).
+
+    The book is already saved; if CLIP is not installed or indexing fails,
+    the book still works and only picture search misses it.
     """
-    user = get_user(username) if username else None
-    if user is None:
-        raise CommunityError("Please log in before submitting a review.")
-    if user.role not in (RC, VC):
-        raise CommunityError("Only registered customers can submit reviews.")
-    if not user.is_active:
-        raise CommunityError("Your account is suspended.")
+    if not cover_img:
+        return
+    try:
+        from ai.vision import index_images
+        index_images({str(book_id): str(store.data_path(cover_img))})
+    except Exception as exc:  # noqa: BLE001 - never undo a saved book over the index
+        print(f"Picture-search index not updated for book {book_id}: {exc}")
+
+def submit_review(username: str | None, book_id, rating: int, comment: str = "") -> ReviewResult:
+    """
+    Submit a rating and comment for a book (UC-08: VS, RC, VC and SU).
+
+    BR-08: each taboo word is replaced with asterisks. A comment with more
+    than 3 taboo words is blocked completely and its author gets 1 warning
+    (BR-09 then decides on suspension or demotion). A visitor has no account,
+    so a visitor's blocked comment is simply discarded.
+
+    Logged-in users have one review per book (resubmitting replaces it).
+    Pass username=None (or "visitor") for a visitor.
+    """
+    visitor = username in (None, "", "visitor") and get_user(username or "") is None
+    user = None
+    if not visitor:
+        user = get_user(username)
+        if user is None:
+            raise CommunityError("Account not found. Please log in again.")
+        if not user.is_active:
+            raise CommunityError("Your account is suspended.")
     if not _book_exists(book_id):
         raise CommunityError("Book not found.")
 
@@ -283,14 +334,22 @@ def submit_review(username: str, book_id, rating: int, comment: str = "") -> Rev
         raise CommunityError("Rating must be from 1 to 5.")
 
     comment = str(comment or "").strip()
-    blocked = _find_taboo_matches(comment)
-    if blocked:
+    masked, taboo_count = mask_taboo_words(comment)
+    if taboo_count > MAX_TABOO_WORDS:
+        blocked = _find_taboo_matches(comment)
+        if visitor:
+            return ReviewResult(
+                ok=False,
+                message="Your comment was blocked because it contains more than "
+                        f"{MAX_TABOO_WORDS} taboo words.",
+                blocked_words=blocked,
+            )
         warning = apply_warning(username)
         return ReviewResult(
             ok=False,
             message=(
-                "Your comment was blocked because it contains a taboo word. "
-                + warning.message
+                "Your comment was blocked because it contains more than "
+                f"{MAX_TABOO_WORDS} taboo words. " + warning.message
             ),
             blocked_words=blocked,
             warning_action=warning.action,
@@ -299,23 +358,28 @@ def submit_review(username: str, book_id, rating: int, comment: str = "") -> Rev
     rows = store.read_csv(RATINGS_FILE)
     book_key = str(book_id)
     review = {
-        "username": username,
+        "username": VISITOR_NAME if visitor else username,
         "book_id": book_key,
         "rating": str(rating),
-        "comment": comment,
+        "comment": masked,
         "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
 
     # One review per user per book. Resubmitting edits the existing review.
-    rows = [
-        row for row in rows
-        if not (row.get("username") == username and row.get("book_id") == book_key)
-    ]
+    # (Visitors are anonymous, so each visitor review is kept.)
+    if not visitor:
+        rows = [
+            row for row in rows
+            if not (row.get("username") == username and row.get("book_id") == book_key)
+        ]
     rows.append(review)
     store.write_csv(RATINGS_FILE, rows, RATING_FIELDS)
     _update_order_lists(book_id)
 
-    return ReviewResult(True, "Your review was submitted.", review=review)
+    message = "Your review was submitted."
+    if taboo_count:
+        message += f" {taboo_count} word(s) were hidden by the taboo-word filter."
+    return ReviewResult(True, message, review=review)
 
 
 def get_reviews(book_id) -> list[dict]:
