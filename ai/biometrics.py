@@ -55,9 +55,9 @@ LOCKOUT_SECONDS = 60          # how long the lockout lasts
 
 MIN_GOOD_SAMPLES = 3          # usable photos needed to enroll (FR-01.3)
 MIN_FACE_PIXELS = 80          # face box width below this = "too far away"
-MIN_BRIGHTNESS = 60           # mean gray level (0-255) below this = too dark
+MIN_BRIGHTNESS = 35           # mean gray level (0-255) below this = too dark
 MAX_BRIGHTNESS = 210          # above this = washed out
-MIN_SHARPNESS = 60.0          # variance of Laplacian below this = blurry
+MIN_SHARPNESS = 10.0          # variance of Laplacian below this = blurry
 
 FACE_SIZE = 160               # face crops are resized to 160x160 for FaceNet
 MIN_CAMERA_BRIGHTNESS = 10    # a frame darker than this is treated as "black"
