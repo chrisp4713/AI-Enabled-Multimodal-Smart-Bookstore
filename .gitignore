@@ -4,3 +4,6 @@ __pycache__/
 .DS_Store
 biometrics/
 venv
+models/
+book_index/
+debug_frames/

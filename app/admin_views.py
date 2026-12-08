@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.common import (book, friendly_error, muted_label, optional, run_in_background,
-                        section_label, show_error, show_info, title_label)
+                        show_error, show_info, title_label)
 
 COMMUNITY = "catalog.community"
 

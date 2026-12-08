@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.common import all_books, clear_layout, cover_label, muted_label, normalize_book, section_label, title_label
+from app.common import all_books, clear_layout, cover_label, muted_label, normalize_book, section_label
 
 CARD_COVER = (150, 225)  # cover size on a card, in pixels (2:3 like a real book)
 

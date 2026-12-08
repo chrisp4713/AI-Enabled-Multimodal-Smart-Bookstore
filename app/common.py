@@ -26,6 +26,10 @@ from PySide6.QtWidgets import QLabel, QMessageBox
 # the camera or Ollama directly, the window freezes until they finish. So we run
 # those calls on a separate QThread and get the result back through a Signal.
 
+# Teammates' errors whose messages are written for users (see friendly_error).
+USER_ERRORS = {"CameraError", "VisionError", "AccountError", "CommunityError", "OllamaError"}
+
+
 class _Worker(QObject):
     done = Signal(object)    # fired with the function's return value when it succeeds
     failed = Signal(object)  # fired with the exception when it fails
@@ -39,7 +43,10 @@ class _Worker(QObject):
         try:
             self.done.emit(self.fn(*self.args, **self.kwargs))  # send the result back to the GUI
         except Exception as exc:  # report to the GUI instead of killing the thread
-            traceback.print_exc()  # also print the full error in the terminal for debugging
+            if type(exc).__name__ in USER_ERRORS:
+                print(f"{type(exc).__name__}: {exc}")  # expected (e.g. bad form input): one line
+            else:
+                traceback.print_exc()  # unexpected: print the full error for debugging
             self.failed.emit(exc)
 
 
@@ -116,6 +123,8 @@ def friendly_error(exc: Exception) -> str:
                 "Install everything with:  pip install -r requirements.txt")
     if "ollama" in text.lower() or name in ("ConnectionError", "ConnectTimeout"):
         return "The chat assistant (Ollama) is not running. Start it with `ollama serve` and try again."
+    if "face detector" in text.lower():  # Christopher's message when OpenCV 5 / no YOLO weights
+        return text
     if "cv2" in text or "CascadeClassifier" in text:
         return ("Face login isn't set up correctly on this computer (OpenCV problem). "
                 "Run:  pip install \"opencv-python<5\"")
