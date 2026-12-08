@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import math
 import os
+import sys
 import threading
 import time
 import warnings
@@ -59,6 +60,7 @@ MAX_BRIGHTNESS = 210          # above this = washed out
 MIN_SHARPNESS = 60.0          # variance of Laplacian below this = blurry
 
 FACE_SIZE = 160               # face crops are resized to 160x160 for FaceNet
+MIN_CAMERA_BRIGHTNESS = 10    # a frame darker than this is treated as "black"
 
 
 # --------------------------------------------------------------------------
@@ -93,6 +95,7 @@ _models_lock = threading.RLock()
 _yolo = None
 _yolo_checked = False
 _haar = None
+_haar_checked = False
 _embedder = None
 
 
@@ -114,12 +117,23 @@ def _load_yolo():
 
 
 def _load_haar():
-    global _haar
+    """Return OpenCV's Haar face detector, or None if this OpenCV build has
+    no CascadeClassifier (OpenCV 5.x removed it; use opencv-python<5)."""
+    global _haar, _haar_checked
     with _models_lock:
-        if _haar is None:
-            path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-            _haar = cv2.CascadeClassifier(path)
+        if not _haar_checked:
+            _haar_checked = True
+            if hasattr(cv2, "CascadeClassifier"):
+                path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+                cascade = cv2.CascadeClassifier(path)
+                if not cascade.empty():
+                    _haar = cascade
         return _haar
+
+
+NO_DETECTOR_MESSAGE = ("No face detector available. Install opencv-python<5 "
+                       "(OpenCV 5 removed the Haar detector) or put YOLO face "
+                       "weights at models/yolov8n-face.pt.")
 
 
 def _load_embedder():
@@ -134,26 +148,55 @@ def _load_embedder():
 def warm_up() -> None:
     """Load every model now so the first login is fast (NFR-01).
     Call once at app start, ideally from a background thread."""
-    _load_yolo()
-    _load_haar()
+    if _load_yolo() is None and _load_haar() is None:
+        raise RuntimeError(NO_DETECTOR_MESSAGE)
     _load_embedder()
 
 
 # --------------------------------------------------------------------------
 # Camera
 # --------------------------------------------------------------------------
-def capture_frames(count: int = 5, camera_index: int = 0,
-                   delay: float = 0.3, warmup_frames: int = 5) -> list[np.ndarray]:
-    """Grab `count` BGR frames from the webcam, `delay` seconds apart.
-    Raises CameraError with a user-friendly message if anything goes wrong."""
-    cap = cv2.VideoCapture(camera_index)
-    if not cap.isOpened():
+def _open_camera(camera_index: int):
+    """Open the webcam. On Windows, DirectShow opens much faster than the
+    default backend; fall back to the default if it doesn't work."""
+    backends = [cv2.CAP_DSHOW, cv2.CAP_ANY] if sys.platform == "win32" else [cv2.CAP_ANY]
+    for backend in backends:
+        cap = cv2.VideoCapture(camera_index, backend)
+        if cap.isOpened():
+            return cap
         cap.release()
+    return None
+
+
+def capture_frames(count: int = 5, camera_index: int = 0, delay: float = 0.2,
+                   warmup_seconds: float = 1.0,
+                   max_dark_wait: float = 3.0) -> list[np.ndarray]:
+    """Grab `count` BGR frames from the webcam, `delay` seconds apart.
+
+    Webcams start out dark/unfocused, so frames are read and thrown away for
+    `warmup_seconds` first, then for up to `max_dark_wait` more seconds while
+    the picture is still black. Raises CameraError with a user-friendly
+    message if the camera is missing, busy, or only shows black.
+    """
+    cap = _open_camera(camera_index)
+    if cap is None:
         raise CameraError("Camera not available. Check that it is connected "
                           "and not being used by another program.")
     try:
-        for _ in range(warmup_frames):      # let auto-exposure settle
+        end = time.monotonic() + warmup_seconds
+        while time.monotonic() < end:
             cap.read()
+
+        give_up = time.monotonic() + max_dark_wait
+        while True:
+            ok, frame = cap.read()
+            if ok and frame is not None and frame.mean() > MIN_CAMERA_BRIGHTNESS:
+                break
+            if time.monotonic() > give_up:
+                raise CameraError("The camera is only showing a black image. Check "
+                                  "that its privacy shutter is open and that no "
+                                  "other app is using it.")
+
         frames = []
         for _ in range(count):
             ok, frame = cap.read()
@@ -180,8 +223,11 @@ def detect_faces(frame: np.ndarray) -> list[tuple[int, int, int, int, float]]:
         conf = boxes.conf.cpu().numpy()
         return [(int(a), int(b), int(c), int(d), float(s))
                 for (a, b, c, d), s in zip(xyxy, conf)]
+    haar = _load_haar()
+    if haar is None:
+        raise RuntimeError(NO_DETECTOR_MESSAGE)
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    rects = _load_haar().detectMultiScale(
+    rects = haar.detectMultiScale(
         gray, scaleFactor=1.1, minNeighbors=5,
         minSize=(MIN_FACE_PIXELS // 2, MIN_FACE_PIXELS // 2))
     return [(int(x), int(y), int(x + w), int(y + h), 1.0) for x, y, w, h in rects]
@@ -447,4 +493,4 @@ if __name__ == "__main__":
         else:
             print(usage)
     except CameraError as err:
-        print(err)
+        print(err) 
