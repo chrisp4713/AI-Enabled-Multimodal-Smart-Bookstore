@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
@@ -30,6 +30,7 @@ from app.common import friendly_error, muted_label, run_in_background, show_erro
 
 LOGIN_FRAMES = 3      # photos taken for one login attempt
 ENROLL_FRAMES = 5     # photos taken when registering
+COUNTDOWN_SECONDS = 3  # "Photos in 3... 2... 1..." before the camera turns on
 # Which camera to use: 0 = the first one macOS lists. If your iPhone (Continuity Camera)
 # is picked instead of the laptop webcam, run with  CAMERA_INDEX=1 python main.py
 CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
@@ -61,6 +62,23 @@ def _session_for(username: str):
     if user is None:
         return None
     return CurrentUser(username=user.username, role=user.role)  # role decides the sidebar
+
+
+def _countdown(label, then, seconds: int = COUNTDOWN_SECONDS):
+    """Show "Look at the camera. Photos in 3... 2... 1..." in `label`, then call then().
+
+    The camera is only on for a few seconds, so the user needs to be ready first.
+    The timers are tied to the label, so leaving the screen cancels them.
+    """
+    def tick(n):
+        if n == 0:
+            label.setText("Hold still... taking photos.")
+            then()
+            return
+        label.setText(f"Look at the camera. Photos in {n}...")
+        QTimer.singleShot(1000, label, lambda: tick(n - 1))
+
+    tick(seconds)
 
 
 # ---------------------------------------------------------------------------
@@ -120,9 +138,10 @@ class LoginView(QWidget):
 
     def start_login(self):
         self.login_btn.setEnabled(False)  # stop double clicks while the camera works
-        self.status.setText("Look at the camera...")
-        # _face_login runs on a background thread; login_finished gets its result.
-        run_in_background(self, _face_login, self.login_finished, self.login_failed)
+        # After a short countdown, _face_login runs on a background thread;
+        # login_finished gets its result.
+        _countdown(self.status, lambda: run_in_background(
+            self, _face_login, self.login_finished, self.login_failed))
 
     def login_finished(self, result):
         self.login_btn.setEnabled(True)
@@ -216,10 +235,11 @@ class RegisterView(QWidget):
             return
 
         self.register_btn.setEnabled(False)
-        self.status.setText("Look at the camera... taking photos.")
+        display_name = self.display_name.text().strip()
         # Extra arguments after the callbacks are passed to _face_register.
-        run_in_background(self, _face_register, self.register_finished, self.register_failed,
-                          username, self.display_name.text().strip())
+        _countdown(self.status, lambda: run_in_background(
+            self, _face_register, self.register_finished, self.register_failed,
+            username, display_name))
 
     def register_finished(self, result):
         self.register_btn.setEnabled(True)
