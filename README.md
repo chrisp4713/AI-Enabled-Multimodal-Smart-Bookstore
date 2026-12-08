@@ -73,3 +73,23 @@ An AI-enabled, multimodal bookstore application built for our Software Engineeri
    ```bash
    python main.py
    ```
+
+## Face Login Setup
+
+The demo accounts in `data/users.json` (`manager` = store manager, `vip_vera` = VIP customer, `reader_ray` = customer) start without a saved face. New customers register a face on the **Register** tab, but the registration screen only creates *new* accounts, so a face can't be attached to the manager's account from the app. Give an existing account a face once, from a terminal on the store's computer:
+
+```bash
+python scripts/enroll_face.py manager
+python scripts/enroll_face.py vip_vera
+python scripts/enroll_face.py reader_ray
+```
+
+Add `--camera 1` to use another camera, or `--replace` to retake a saved face. Faces are saved in `biometrics/`, which is never committed.
+
+**If face login can't find your face,** check what the camera captures:
+
+```bash
+python scripts/camera_debug.py
+```
+
+It saves 5 photos to `debug_frames/` and prints each photo's brightness, the number of faces found, and why a photo would be rejected. Black photos mean a camera problem (privacy shutter, or another app using the camera). Normal photos with 0 faces mean the face detector: without `models/yolov8n-face.pt`, the older OpenCV detector is used, which needs a straight-on face in even light. Face login also needs OpenCV 4 (`pip install "opencv-python<5"`).
