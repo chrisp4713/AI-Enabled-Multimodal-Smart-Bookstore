@@ -60,6 +60,26 @@ An AI-enabled, multimodal bookstore application built for our Software Engineeri
    pip install facenet-pytorch --no-deps
    ```
 
+4. **Download the face detection model (YOLO):**
+
+   Face login uses a YOLO face detector. The file is not stored in Git, so every computer that runs the app (including the demo computer) needs this one-time download.
+
+   Windows (PowerShell), from the project folder:
+   ```powershell
+   New-Item -ItemType Directory -Force models
+   Invoke-WebRequest -Uri "https://github.com/akanametov/yolo-face/releases/download/1.0.0/yolov8n-face.pt" -OutFile "models\yolov8n-face.pt"
+   ```
+
+   macOS / Linux, from the project folder:
+   ```bash
+   mkdir -p models
+   curl -L -o models/yolov8n-face.pt https://github.com/akanametov/yolo-face/releases/download/1.0.0/yolov8n-face.pt
+   ```
+
+   You can also download `yolov8n-face.pt` from the [yolo-face releases page](https://github.com/akanametov/yolo-face/releases) and put it in a folder named `models` in the project root. The file name must be exactly `models/yolov8n-face.pt` and the file is about 6 MB.
+
+   To check it worked, start the app. The start-up output should **not** show a warning that `yolov8n-face.pt` was not found. Without the file, the app falls back to OpenCV's older detector, which often fails to find faces when the person wears glasses.
+
 ---
 
 ## Running the App
@@ -86,10 +106,15 @@ python scripts/enroll_face.py reader_ray
 
 Add `--camera 1` to use another camera, or `--replace` to retake a saved face. Faces are saved in `biometrics/`, which is never committed.
 
-**If face login can't find your face,** check what the camera captures:
+**If face login can't find your face,** check what the camera sees:
 
 ```bash
 python scripts/camera_debug.py
 ```
 
-It saves 5 photos to `debug_frames/` and prints each photo's brightness, the number of faces found, and why a photo would be rejected. Black photos mean a camera problem (privacy shutter, or another app using the camera). Normal photos with 0 faces mean the face detector: without `models/yolov8n-face.pt`, the older OpenCV detector is used, which needs a straight-on face in even light. Face login also needs OpenCV 4 (`pip install "opencv-python<5"`).
+It watches the camera for 6 seconds and prints, twice a second, the picture brightness, how many faces were found, and the face's brightness and sharpness next to the minimums the app requires. It also saves pictures to `debug_frames/` with a green box around each face found.
+
+- **Black pictures** mean a camera problem (privacy shutter closed, or another app using the camera).
+- **A dim face** means poor lighting. Put a light in front of you and avoid a bright window behind you.
+- **Zero faces in normal pictures** usually means the YOLO model is missing. Check that `models/yolov8n-face.pt` exists (Setup, step 4).
+- Face login also needs OpenCV 4: `pip install "opencv-python<5"`.
